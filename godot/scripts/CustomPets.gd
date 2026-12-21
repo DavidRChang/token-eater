@@ -12,12 +12,14 @@ extends RefCounted
 ##
 ## Two ways to give art:
 ##   simple   pet.png (one picture for Lv1-4, or a 4-frame strip when width >= height * 3), or lv1.png .. lv4.png
-##   full     rig/anchors.json + rig/body_1..4.png (+ head_*, head_open_* + mouth_*, head_sleep_*), same layout as the built-in packs
+##   full     rig/anchors.json + rig/body_1..4.png (+ head_*, head_open_* + mouth_*, head_sleep_*, head_over_*, head_over_cheek_*,
+##            face_over_*), same layout as the built-in packs
 ## Either way, optional extras: bedtime.png, nest.png (+ nest_front.png), walk_lv1..4.png + walk.json, subagent_{stand,step,sit}.png.
 ## Whatever is left out falls back to the hen's (straw nest, window slide instead of walking, chicks).
 ##
 ## 1-click import: import_file(path) turns a .png (picture, 4-frame strip, multi-row sprite sheet) or a .zip into a new
-## pack folder here (see "1-click import" at the end of this file).
+## pack folder here, or a bundle .zip with several pack folders into one pack each (see "1-click import" at the end).
+## pet.json may also carry incompatible_accessories / personality / color / license (_read_meta_extras).
 ##
 ## A bad pack never stops the game: broken JSON, missing / corrupt / empty pictures, unsafe folder names (".." etc.) are
 ## skipped with one "[custom_pets]" log line each.
@@ -37,6 +39,8 @@ const MAX_JSON_BYTES := 256 * 1024
 const MAX_NAME := 40
 const SCALE_MIN := 0.25
 const SCALE_MAX := 2.0
+const MAX_LICENSE := 200                     # pet.json "license": characters kept
+const MAX_INCOMPATIBLE := 64                 # pet.json "incompatible_accessories": ids kept
 const PNG_MAGIC := [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 const SUBAGENT := ["subagent_stand.png", "subagent_step.png", "subagent_sit.png"]
 const ANCHOR_NEED := ["neck", "beak", "hat", "eye"]
@@ -90,7 +94,8 @@ static func pack_dir(dir: String, id: String) -> String:
 
 
 ## Read every pack under `dir` (default root()). Returns the good ones, sorted by name; forgets what an earlier scan found.
-## Each: {id, item_id, dir, name, author, accessories, facing, scale, mode ("simple" / "rig"), nest, walk, subagent}.
+## Each: {id, item_id, dir, name, author, accessories, facing, scale, mode ("simple" / "rig"), nest, walk, subagent,
+## incompatible_accessories, personality, color, license}.
 static func scan(dir := "") -> Array:
 	_packs = {}
 	_roots = {}
@@ -141,10 +146,24 @@ static func is_custom(path: String) -> bool:
 	return false
 
 
-## The prizes.json-style item for a pack (PrizeTable.by_id; never in the drop table, no Steam itemdef).
+## The prizes.json-style item for a pack (PrizeTable.by_id; never in the drop table, no Steam itemdef). pet.json's
+## incompatible_accessories / color / personality / license ride along like a built-in pet's prizes.json fields.
 static func item_of(pack: Dictionary) -> Dictionary:
+	var color := String(pack.get("color", ""))
 	return {"id": String(pack.item_id), "name": String(pack.name), "type": "character", "rarity": "", "custom": true,
-		"custom_dir": String(pack.dir), "accessories": bool(pack.accessories), "credit": String(pack.author), "color": "#cccccc"}
+		"custom_dir": String(pack.dir), "accessories": bool(pack.accessories), "credit": String(pack.author),
+		"color": color if color != "" else "#cccccc", "incompatible_accessories": (pack.get("incompatible_accessories", []) as Array).duplicate(),
+		"personality": String(pack.get("personality", "")), "license": String(pack.get("license", ""))}
+
+
+## The personality (a PetBond.PERSONALITIES key) pack `pet_id` ("custom:<id>" or the folder id) asks for in its pet.json.
+## "" = none, or no such pack in the last scan. PetBond.personality uses it when the player has not picked one.
+static func personality_of(pet_id: String) -> String:
+	var id := pet_id.trim_prefix(ID_PREFIX)
+	for pack: Dictionary in _packs.values():
+		if String(pack.id) == id:
+			return String(pack.get("personality", ""))
+	return ""
 
 
 ## Pets tab picture: Lv1, cropped to the drawing. null when the pack is gone.
@@ -205,7 +224,8 @@ static func _read_pack(id: String, dir: String) -> Dictionary:
 		return {}
 	var pack := {"id": id, "item_id": ID_PREFIX + id, "dir": dir, "name": meta.name, "author": meta.author, "facing": meta.facing,
 		"scale": meta.scale, "mode": "rig" if has_rig else "simple", "rig": rig, "files": {}, "walk_meta": {},
-		"accessories": bool(meta.get("accessories", has_rig)), "nest": false, "walk": false, "subagent": false}
+		"accessories": bool(meta.get("accessories", has_rig)), "nest": false, "walk": false, "subagent": false,
+		"incompatible_accessories": meta.incompatible_accessories, "personality": meta.personality, "color": meta.color, "license": meta.license}
 	pack.thumb = _thumb_of(rig)
 	_read_nest(pack)
 	_read_bedtime(pack)
@@ -216,7 +236,7 @@ static func _read_pack(id: String, dir: String) -> Dictionary:
 
 ## pet.json (optional). {} = broken, skip the pack.
 static func _read_meta(id: String, dir: String) -> Dictionary:
-	var meta := {"name": id, "author": "", "facing": "left", "scale": 1.0}
+	var meta := {"name": id, "author": "", "facing": "left", "scale": 1.0, "incompatible_accessories": [], "personality": "", "color": "", "license": ""}
 	var path := dir + "pet.json"
 	if not FileAccess.file_exists(path):
 		return meta
@@ -243,15 +263,77 @@ static func _read_meta(id: String, dir: String) -> Dictionary:
 			meta.scale = clampf(float(sc), SCALE_MIN, SCALE_MAX)
 		else:
 			_log("\"%s\": pet.json scale must be a number above 0, using 1" % id)
+	_read_meta_extras(id, raw, meta)
 	return meta
 
 
-static func _clean_text(s: String) -> String:
+## pet.json's optional store / creator fields (open-source edition, 2026-12-21). A wrong value is logged and left out;
+## it never skips the pack.
+##   incompatible_accessories  accessory ids this pet never wears (HenLook.is_compatible), e.g. ["face_headphones"]
+##   personality               one of PetBond.PERSONALITIES: the Chinese key or its English / Japanese / Korean name
+##   color                     "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa": the pet's colour on cards (PrizeTable.item_color)
+##   license                   a short line on how the art may be used (MAX_LICENSE characters)
+static func _read_meta_extras(id: String, raw: Dictionary, meta: Dictionary) -> void:
+	var bad: Variant = raw.get("incompatible_accessories")
+	if bad is Array:
+		var ids: Array = []
+		var skipped := 0
+		for v in bad:
+			if v is String and acc_id_ok(String(v)) and ids.size() < MAX_INCOMPATIBLE:
+				if not ids.has(String(v)):
+					ids.append(String(v))
+			else:
+				skipped += 1
+		if skipped > 0:
+			_log("\"%s\": pet.json incompatible_accessories: %d value(s) ignored (ids look like \"neck_bow\", %d at most)" % [id, skipped, MAX_INCOMPATIBLE])
+		meta.incompatible_accessories = ids
+	elif bad != null:
+		_log("\"%s\": pet.json incompatible_accessories must be a list of accessory ids, ignoring it" % id)
+	var who: Variant = raw.get("personality")
+	var key := PetBond.personality_from(String(who)) if who is String else ""
+	if key != "":
+		meta.personality = key
+	elif who != null:
+		_log("\"%s\": pet.json personality must be one of the 11 personalities (e.g. \"Zen Master\"), using the default" % id)
+	var col: Variant = raw.get("color")
+	if col is String and color_ok(String(col).strip_edges()):
+		meta.color = String(col).strip_edges()
+	elif col != null:
+		_log("\"%s\": pet.json color must look like \"#f1a851\", ignoring it" % id)
+	var lic: Variant = raw.get("license")
+	if lic is String:
+		meta.license = _clean_text(String(lic), MAX_LICENSE)
+	elif lic != null:
+		_log("\"%s\": pet.json license must be text, ignoring it" % id)
+
+
+## An accessory id the way prizes.json writes them: 1-64 characters of a-z, 0-9 and "_" (e.g. "neck_bow").
+static func acc_id_ok(s: String) -> bool:
+	if s == "" or s.length() > 64:
+		return false
+	for i in s.length():
+		var u := s.unicode_at(i)
+		if not ((u >= 97 and u <= 122) or (u >= 48 and u <= 57) or u == 95):
+			return false
+	return true
+
+
+## "#rgb", "#rgba", "#rrggbb" or "#rrggbbaa" (hex digits only).
+static func color_ok(s: String) -> bool:
+	if not s.begins_with("#") or not (s.length() in [4, 5, 7, 9]):
+		return false
+	for i in range(1, s.length()):
+		if not "0123456789abcdefABCDEF".contains(s[i]):
+			return false
+	return true
+
+
+static func _clean_text(s: String, max_len := MAX_NAME) -> String:
 	var out := ""
 	for i in s.length():
 		if s.unicode_at(i) >= 32:
 			out += s[i]
-	return out.strip_edges().left(MAX_NAME)
+	return out.strip_edges().left(max_len)
 
 
 static func _read_json(path: String) -> Variant:
@@ -393,7 +475,8 @@ static func _read_rig(id: String, dir: String, scale: float) -> Dictionary:
 	if not (raw is Dictionary) or not (raw.get("levels") is Dictionary):
 		_log("skip \"%s\": rig/anchors.json is not valid (expected {\"levels\": {\"1\": {...} .. \"4\": {...}}})" % id)
 		return {}
-	var rig := {"anchors": {}, "bodies": {}, "heads": {}, "heads_open": {}, "mouths": {}, "heads_sleep": {}}
+	var rig := {"anchors": {}, "bodies": {}, "heads": {}, "heads_open": {}, "mouths": {}, "heads_sleep": {},
+		"heads_over": {}, "heads_over_cheek": {}, "faces_over": {}}
 	var blank: Texture2D = null
 	for lv in range(1, 5):
 		var a := _clean_anchors(raw.levels.get(str(lv)))
@@ -423,6 +506,11 @@ static func _read_rig(id: String, dir: String, scale: float) -> Dictionary:
 		var sleep := _rig_image(id, dir + "rig/head_sleep_%d.png" % lv, true)
 		if sleep != null:
 			rig.heads_sleep[lv] = _tex_of(sleep)
+		# in front of the hat / face item (pony's near ear, bunny's ears, axolotl's gills): HenRig._heads_over ...
+		for layer in [["head_over_%d.png", "heads_over"], ["head_over_cheek_%d.png", "heads_over_cheek"], ["face_over_%d.png", "faces_over"]]:
+			var over := _rig_image(id, dir + "rig/" + String(layer[0]) % lv, true)
+			if over != null:
+				rig[layer[1]][lv] = _tex_of(over)
 	return rig
 
 
@@ -590,12 +678,16 @@ static func _read_subagent(pack: Dictionary) -> void:
 #         sprite sheet (4+ rows, 2+ columns) -> the first frame of the first row becomes pet.png; the first later row
 #         with 4+ frames becomes walk_lv1..4.png + walk.json
 #   .zip  with pet.json / pet.png / rig/anchors.json inside -> that pack is unpacked (only .png / .json, root and rig/)
+#         several pack folders side by side (a bundle, e.g. a store's 8-pet bundle) -> each becomes a pack, in one go
 #         anything else -> the largest .png inside is imported like a .png
 # Zips are read with Godot's ZIPReader. Before anything is unpacked the zip's own file list is checked: a name with
-# "..", an absolute path or a drive letter, or more than IMPORT_MAX_BYTES unpacked in total, rejects the whole zip.
+# "..", an absolute path or a drive letter, more than IMPORT_MAX_BYTES unpacked in total (a bundle: that much per pack,
+# IMPORT_MAX_BUNDLE_BYTES at most) or more than IMPORT_MAX_PACKS pack folders, rejects the whole zip.
 
 const IMPORT_MAX_BYTES := 50 * 1024 * 1024   # unpacked size of everything in a zip
 const IMPORT_MAX_ENTRIES := 2000
+const IMPORT_MAX_PACKS := 16                       # pack folders in one bundle zip
+const IMPORT_MAX_BUNDLE_BYTES := 150 * 1024 * 1024  # a bundle may unpack IMPORT_MAX_BYTES per pack, at most this in total
 const IMPORT_KEY_MAX_PX := 2048 * 2048       # a solid key-colour background is only removed on pictures up to this size
 const GRID_MIN_ROWS := 4
 const GRID_MIN_COLS := 2
@@ -617,9 +709,10 @@ const IMPORT_ERRORS := {
 
 
 ## Import one .png or .zip as a new custom pet under `custom_root` ("" = root()).
-## Returns {ok, id, dir, name, kind ("picture" / "strip" / "sheet" / "pack"), walk, error ("" or an IMPORT_ERRORS key)}.
+## Returns {ok, id, dir, name, kind ("picture" / "strip" / "sheet" / "pack" / "bundle"), walk, error ("" or an IMPORT_ERRORS key),
+## packs ([{id, dir, name}] for every pack made: one, or each pack of a bundle; then id / dir = the first, name = all names)}.
 static func import_file(src_path: String, custom_root := "") -> Dictionary:
-	var res := {"ok": false, "id": "", "dir": "", "name": "", "kind": "", "walk": false, "error": ""}
+	var res := {"ok": false, "id": "", "dir": "", "name": "", "kind": "", "walk": false, "error": "", "packs": []}
 	var src := src_path.replace("\\", "/")
 	if src == "" or not FileAccess.file_exists(src):
 		return _import_fail(res, "missing", src)
@@ -761,6 +854,7 @@ static func _import_done(res: Dictionary, dir: String, name: String) -> Dictiona
 	res.dir = dir
 	res.id = dir.trim_suffix("/").get_file()
 	res.name = name
+	res.packs = [{"id": res.id, "dir": dir, "name": name}]
 	_log("imported \"%s\" (%s) -> %s" % [res.id, res.kind, dir])
 	return res
 
@@ -951,7 +1045,8 @@ static func _import_zip(res: Dictionary, src: String, stem: String, base: String
 			_log("import: zip entry not allowed: %s" % name.c_escape().left(80))
 			return _import_fail(res, "unsafe_zip", src)
 		total += int(entries[name])
-	if total > IMPORT_MAX_BYTES or (entries as Dictionary).size() > IMPORT_MAX_ENTRIES:
+	var roots := _pack_roots((entries as Dictionary).keys())
+	if roots.size() > IMPORT_MAX_PACKS or total > _import_cap(roots.size()) or (entries as Dictionary).size() > IMPORT_MAX_ENTRIES:
 		return _import_fail(res, "too_big", src)
 	var zip := ZIPReader.new()
 	if zip.open(src) != OK:
@@ -961,20 +1056,17 @@ static func _import_zip(res: Dictionary, src: String, stem: String, base: String
 			zip.close()
 			return _import_fail(res, "unsafe_zip", src)
 	var names: Array = (entries as Dictionary).keys()
-	# a Token Eater pack inside? Its folder = the shortest path holding pet.json / pet.png / rig/anchors.json
-	var pack_root := ""
-	var found := false
-	for name: String in names:
-		for mark in ["pet.json", "pet.png", "rig/anchors.json"]:
-			if name == mark or name.ends_with("/" + mark):
-				var root := name.left(name.length() - String(mark).length())
-				if not found or root.length() < pack_root.length():
-					pack_root = root
-					found = true
-	if found:
-		var out := _unpack_pack(res, zip, entries, pack_root, pack_root.trim_suffix("/").get_file() if pack_root != "" else stem, base)
+	# Token Eater packs inside? One pack folder (the shortest path holding pet.json / pet.png / rig/anchors.json) is unpacked
+	# as before; several side by side are a bundle and each becomes its own pack (open-source edition, 2026-12-21)
+	if roots.size() == 1:
+		var only := String(roots[0])
+		var out := _unpack_pack(res, zip, entries, only, only.trim_suffix("/").get_file() if only != "" else stem, base)
 		zip.close()
 		return out
+	if roots.size() > 1:
+		var bundle := _unpack_bundle(res, zip, entries, roots, base)
+		zip.close()
+		return bundle
 	# no pack: the largest picture in the zip is the pet
 	var best := ""
 	for name: String in names:
@@ -989,6 +1081,52 @@ static func _import_zip(res: Dictionary, src: String, stem: String, base: String
 	if img == null:
 		return _import_fail(res, "image", src)
 	return _import_image(res, img, stem, base)
+
+
+## Pack folders inside a zip: every folder holding pet.json / pet.png / rig/anchors.json ("" = the zip's root), minus
+## folders inside another one (a pack's own sub-folders belong to it). Sorted. One = a pack, more = a bundle.
+static func _pack_roots(names: Array) -> Array:
+	var found := {}
+	for name: String in names:
+		for mark in ["pet.json", "pet.png", "rig/anchors.json"]:
+			if name == mark or name.ends_with("/" + mark):
+				found[name.left(name.length() - String(mark).length())] = true
+	var roots: Array = found.keys()
+	roots.sort()
+	var out: Array = []
+	for r: String in roots:
+		if not roots.any(func(o: String) -> bool: return o != r and r.begins_with(o)):
+			out.append(r)
+	return out
+
+
+## Most bytes a zip with `packs` pack folders may unpack to: IMPORT_MAX_BYTES per pack (one for a zip with no pack),
+## never more than IMPORT_MAX_BUNDLE_BYTES.
+static func _import_cap(packs: int) -> int:
+	return mini(IMPORT_MAX_BYTES * maxi(packs, 1), IMPORT_MAX_BUNDLE_BYTES)
+
+
+## A bundle: every pack folder becomes its own pack, all in this one import. All or nothing: when one cannot be written
+## the packs made so far are removed again. res: id / dir = the first pack, name = all names ("A, B, C"), packs = each.
+static func _unpack_bundle(res: Dictionary, zip: ZIPReader, entries: Dictionary, roots: Array, base: String) -> Dictionary:
+	var made: Array = []
+	for r: String in roots:
+		var one := res.duplicate(true)
+		_unpack_pack(one, zip, entries, r, r.trim_suffix("/").get_file(), base)
+		if not bool(one.ok):
+			for m: Dictionary in made:
+				_remove_dir(String(m.dir))
+			return _import_fail(res, String(one.error), "bundle folder " + r.c_escape().left(60))
+		made.append(one)
+	res.ok = true
+	res.kind = "bundle"
+	res.id = made[0].id
+	res.dir = made[0].dir
+	res.name = ", ".join(made.map(func(m: Dictionary) -> String: return String(m.name)))
+	res.walk = made.any(func(m: Dictionary) -> bool: return bool(m.walk))
+	res.packs = made.map(func(m: Dictionary) -> Dictionary: return (m.packs as Array)[0])
+	_log("imported a bundle of %d pets: %s" % [made.size(), ", ".join(made.map(func(m: Dictionary) -> String: return String(m.id)))])
+	return res
 
 
 ## Copy a pack out of the zip: only .png / .json, only in the pack's root and its rig/ folder.

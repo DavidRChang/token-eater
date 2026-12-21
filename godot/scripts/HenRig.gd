@@ -151,6 +151,9 @@ func setup(hen: AnimatedSprite2D, dir: String, cell: int) -> bool:
 		_heads_open = custom.heads_open
 		_mouths = custom.mouths
 		_heads_sleep = custom.heads_sleep
+		_heads_over = custom.get("heads_over", {})   # open-source edition: a custom pack's front layers (CustomPets._read_rig)
+		_heads_over_cheek = custom.get("heads_over_cheek", {})
+		_faces_over = custom.get("faces_over", {})
 		_build_nodes()
 		return true
 	var json_path := dir + "rig/anchors.json"

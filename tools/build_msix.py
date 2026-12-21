@@ -31,7 +31,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_VERSION = "0.3.1"
+DEFAULT_VERSION = "0.3.1"   # the project version (filled in when the repo is generated)
 
 MANIFEST_TMPL = """<?xml version="1.0" encoding="utf-8"?>
 <Package

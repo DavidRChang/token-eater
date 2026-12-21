@@ -26,6 +26,7 @@ for you, reloads, and the new pet shows up on the Pets tab with an "Imported: ..
 | A `.png` with one picture, or a 4-frame strip | Copies it as `pet.png` (same rules as section 2). |
 | A `.png` sprite sheet (4 or more rows, 2 or more columns) | Cuts out the first frame of the first row as `pet.png`. The first later row with 4 or more frames becomes the walk animation (`walk_lv1..4.png` + `walk.json`, up to 8 frames). |
 | A `.zip` that already holds a pack (`pet.json`, `pet.png` or `rig/anchors.json` inside) | Unpacks that pack. Only `.png` and `.json` files from the pack folder and its `rig/` folder are taken. |
+| A bundle `.zip`: several pack folders side by side (for example `cat/`, `fox/`, ... each with its own `pet.json`) | Every folder becomes its own pet, all in one click. If one of them cannot be written, none are kept. Other files in the zip (a readme, a license) are left out. |
 | Any other `.zip` | Takes the largest `.png` inside and imports it like a `.png`. |
 
 - The folder name comes from the file name (`My Cat.png` becomes `custom_pets/my_cat/`). An existing pack is never
@@ -36,7 +37,7 @@ for you, reloads, and the new pet shows up on the Pets tab with an "Imported: ..
 - Imported pictures are shown the way they are drawn (`"facing": "left"` in `pet.json`). If your pet looks the wrong
   way, change it to `"right"` and press **Reload**. Walk rows are expected to face right.
 - Safety: a zip is checked before anything is unpacked. Names with `..`, absolute paths or drive letters, or more
-  than 50 MB unpacked, reject the whole zip. Nothing is ever written outside `custom_pets/`.
+  than 50 MB unpacked (a bundle: 50 MB per pet, 150 MB and 16 pets at most), reject the whole zip. Nothing is ever written outside `custom_pets/`.
 - If an import fails, the line under the buttons says why and the game log has a `[custom_pets] import failed` line.
 
 ## 2. The quick way: one picture
@@ -76,6 +77,30 @@ than Lv4 if you want the pet to grow. Small pixel art (96 px or less) is scaled 
 | `scale` | `1.0` | Makes the pet bigger or smaller (0.25 to 2.0). |
 | `accessories` | `false` for picture packs, `true` for full rig packs | Whether hats, glasses and neck items are drawn on this pet. Picture packs guess where the head is, so items may sit oddly. |
 
+### Store and creator fields (all optional)
+
+Packs sold in a store, or shared by creators, can say a little more about the pet. Every field is checked when the
+pack loads; a wrong value is ignored (with a `[custom_pets]` log line) and never stops the pack from loading.
+
+```json
+{
+  "name": "Moon Cat",
+  "author": "Kit",
+  "accessories": true,
+  "incompatible_accessories": ["face_headphones", "neck_bow"],
+  "personality": "Hype Coach",
+  "color": "#f1a851",
+  "license": "Personal use only (Kit)"
+}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `incompatible_accessories` | none | Accessory ids this pet never wears (for example a neck item that does not fit its shape). Ids look like `neck_bow` (letters, digits and `_`, 64 at most); the full list is in `prizes.json`. |
+| `personality` | `Zen Master` | The pet's starting personality: one of the 11 on the Pets tab, written in English (`Hype Coach`), Japanese, Korean or as the Chinese key (`熱血健身夥伴`). The player can still pick another one; their pick wins. |
+| `color` | grey | The pet's colour on cards: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`. |
+| `license` | none | One short line (200 characters max) saying how the art may be used. It stays with the pack after import. |
+
 ## 4. Optional extras (any pack)
 
 | Files | What you get | If left out |
@@ -112,6 +137,7 @@ custom_pets/my_dragon/
     rig/head_1.png .. head_4.png  (optional: drawn on top, turns at the neck)
     rig/head_open_1..4.png + rig/mouth_1..4.png   (optional: open beak / mouth)
     rig/head_sleep_1..4.png       (optional: closed eyes)
+    rig/head_over_1..4.png, rig/head_over_cheek_1..4.png, rig/face_over_1..4.png   (optional: front layers, see below)
     bedtime.png, nest.png, nest_front.png, walk_*.png, walk.json, subagent_*.png   (optional, see above)
 ```
 
@@ -131,6 +157,16 @@ custom_pets/my_dragon/
 
 `neck`, `hat`, `eye` and `beak` are required for all four levels (`beak` is where coins fly to). `back`, `chest`,
 `scale` and `seat_dy` are optional.
+
+Rig packs can also give each level its own fit for accessories, the same way the built-in pets do. Inside a level of
+`rig/anchors.json`, `"acc_fit"` maps an accessory id to a fit: `image` (another picture from the game's accessories
+folder, for example `neck_bow_front.png`), `offset`, `scale`, `tilt_deg`, `behind_head` / `clip_behind`, and for hats
+`head_over` (`"cheek"` or `"none"`). Packs cannot bring accessory pictures of their own; `image` names one the game
+already has. `godot/assets/sprites/characters/corgi/rig/anchors.json` is a working example.
+
+Optional front layers, one per level like the head pictures: `rig/head_over_1..4.png` (drawn in front of hats, e.g. an
+ear), `rig/head_over_cheek_1..4.png` (used instead for hats whose `acc_fit` says `"head_over": "cheek"`) and
+`rig/face_over_1..4.png` (drawn in front of glasses, e.g. gills or a snout).
 
 ## 6. Good to know
 

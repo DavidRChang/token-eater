@@ -2,7 +2,8 @@ class_name PetBond
 extends RefCounted
 ## Pet Personality + Friendship Hearts (2026-12-13, David: Stardew Valley style; replaces the random Chonk DNA stats).
 ##   Personality: every built-in pet has one fixed personality (OF_PET). A custom pet pack ("custom:<id>") starts as
-##     CUSTOM_DEFAULT and the player picks any of the 11 on the Pets tab (set_personality).
+##     its pet.json "personality" (CustomPets.personality_of), else CUSTOM_DEFAULT; the player can pick any of the 11 on
+##     the Pets tab (set_personality), and that pick wins.
 ##   Friendship: 0..MAX_PTS points per pet, PTS_PER_HEART a heart -> 0..10 hearts. Points only go up: nothing decays.
 ##     award(pet, action)  once per calendar day per pet: greet +15, pet +25, dance +15, dress +15, reset +25
 ##     eat(pet, tokens)    +1 per TOKENS_PER_PT tokens, at most EAT_CAP points a day per pet
@@ -60,6 +61,7 @@ static var _path := ""
 static var _pets := {}                       # pet id -> entry
 static var _dirty := false
 static var _saved_msec := -1000000
+static var _aliases := {}                    # lower-case en / ja / ko personality name -> Chinese key (personality_from)
 
 
 # ---------------------------------------------------------------- file
@@ -130,13 +132,35 @@ static func is_custom(pet_id: String) -> bool:
 	return pet_id.begins_with(CUSTOM_PREFIX)
 
 
-## The personality (Chinese key) of this pet. Built-in pets: fixed. Custom packs: the player's pick, else CUSTOM_DEFAULT.
+## The personality (Chinese key) of this pet. Built-in pets: fixed. Custom packs: the player's pick, else the pack's own
+## (pet.json "personality", CustomPets.personality_of), else CUSTOM_DEFAULT.
 static func personality(pet_id: String) -> String:
 	var id := key(pet_id)
 	if OF_PET.has(id):
 		return OF_PET[id]
 	var picked := String((_pets.get(id, {}) as Dictionary).get("custom_personality", ""))
-	return picked if picked in PERSONALITIES else CUSTOM_DEFAULT
+	if picked in PERSONALITIES:
+		return picked
+	var own := CustomPets.personality_of(id) if is_custom(id) else ""
+	return own if own in PERSONALITIES else CUSTOM_DEFAULT
+
+
+## A personality as a person writes it (pet.json): the Chinese key, or its English / Japanese / Korean name from
+## res://i18n/ (any case). "" = not one of the 11.
+static func personality_from(name: String) -> String:
+	var s := name.strip_edges()
+	if s in PERSONALITIES:
+		return s
+	if _aliases.is_empty():
+		for lang: String in Lang.FILES:
+			var f := FileAccess.open(Lang.I18N_DIR + lang + ".json", FileAccess.READ)
+			var json := JSON.new()
+			if f == null or json.parse(f.get_as_text()) != OK or not (json.data is Dictionary):
+				continue
+			for p: String in PERSONALITIES:
+				if (json.data as Dictionary).get(p) is String:
+					_aliases[String(json.data[p]).to_lower()] = p
+	return String(_aliases.get(s.to_lower(), "")) if s != "" else ""
 
 
 ## Pick the personality of a custom pet. Returns false for built-in pets and unknown personalities.

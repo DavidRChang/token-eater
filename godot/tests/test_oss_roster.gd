@@ -9,6 +9,9 @@ extends SceneTree
 ##   [5] Default mode never opens the OTel port.
 ##   [6] v0.3.1 dogfood fixes: start-up baselines off the main thread (Antigravity, Codex), quick quota retries, the
 ##       starter picker's "Waking up" state, no auto-continue anywhere, "Number of agents", version in the presets.
+##   [7] Pet packs: pet.json incompatible_accessories / personality / color / license (good and bad values), HenLook and
+##       PetBond honour them, rig front layers in a custom pack, a multi-pet bundle zip imported in one call (all or
+##       nothing, folder limits, size cap, path checks).
 ##   godot --headless --path godot -s res://tests/test_oss_roster.gd
 
 const WinPassthrough := preload("res://scripts/WinPassthrough.gd")   # not a class_name
@@ -46,6 +49,7 @@ func _run() -> void:
 	await _test_strict_runtime()
 	await _test_default_no_otel()
 	await _test_v031()
+	_test_pet_packs()
 	AppConfig.test_overrides = {}
 	AppConfig._data_arg = null
 	_restore_env()
@@ -434,3 +438,158 @@ func _test_v031() -> void:
 	Lang.apply("en")
 	_check(Lang.t("母雞") == "Hen" and Lang.t("額度 % 會在你開始用 AI agent 幾分鐘後出現\n在那之前，血條顯示即時吃掉的 token").begins_with("Usage % appears a few minutes"),
 		"en: 母雞 = Hen (no more \"Hens\"); the Antigravity usage note")
+
+
+# ---------------------------------------------------------------- [7] pet packs
+
+func _put_bytes(path: String, bytes: PackedByteArray) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_buffer(bytes)
+	f.close()
+
+
+func _zip(path: String, files: Dictionary) -> void:
+	var z := ZIPPacker.new()
+	z.open(path)
+	for name: String in files:
+		z.start_file(name)
+		z.write_file(files[name])
+		z.close_file()
+	z.close()
+
+
+func _subdirs(dir: String) -> Array:
+	var out: Array = Array(DirAccess.get_directories_at(dir)) if DirAccess.dir_exists_absolute(dir) else []
+	out.sort()
+	return out
+
+
+func _test_pet_packs() -> void:
+	print("[7] pet.json store fields, rig front layers, multi-pet bundle import")
+	var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	img.fill_rect(Rect2i(12, 8, 40, 52), Color(0.9, 0.6, 0.2))
+	var png := img.save_png_to_buffer()
+	var root := _tmp.path_join("pets_fields").path_join(CustomPets.FOLDER)
+	var metas := {
+		"moon_cat": {"name": "Moon Cat", "author": "Kit", "accessories": true, "incompatible_accessories": ["face_headphones", "neck_gold_chain", "face_headphones"],
+			"personality": "熱血健身夥伴", "color": "#F1A851", "license": "Personal use only (Kit)"},
+		"en_dog": {"name": "En Dog", "personality": "  hype COACH ", "color": "#abc"},
+		"ja_owl": {"personality": "ツンデレ", "color": "#11223344"},
+		"bad_fox": {"name": "Bad Fox", "incompatible_accessories": "face_headphones", "personality": "Grumpy", "color": "orange", "license": 42},
+		"mixed": {"incompatible_accessories": ["neck_bow", 7, "../x", "Hat Wizard", "", null], "color": "#12345", "personality": 3},
+		"long_lic": {"license": "x".repeat(300) + "\n"},
+	}
+	for id: String in metas:
+		_write(root.path_join(id).path_join("pet.json"), JSON.stringify(metas[id]))
+		_put_bytes(root.path_join(id).path_join("pet.png"), png)
+	_put_bytes(root.path_join("plain/pet.png"), png)
+	var by := {}
+	for p: Dictionary in CustomPets.scan(root):
+		by[String(p.id)] = p
+	_check(by.size() == metas.size() + 1, "every pack loads; a wrong store field never skips a pack (%s)" % [by.keys()])
+	var moon := CustomPets.item_of(by["moon_cat"])
+	_check(moon.incompatible_accessories == ["face_headphones", "neck_gold_chain"] and moon.personality == "熱血健身夥伴" and moon.color == "#F1A851"
+		and moon.license == "Personal use only (Kit)" and moon.credit == "Kit", "moon_cat: fields pass through item_of (duplicate id dropped) (%s)" % [moon])
+	_check(not HenLook.is_compatible(moon, "face_headphones") and not HenLook.is_compatible(moon, "neck_gold_chain") and HenLook.is_compatible(moon, "hat_wizard"),
+		"HenLook.is_compatible blocks the pack's incompatible accessories, allows the rest")
+	_check(PrizeTable.item_color(moon) == Color("#F1A851"), "card colour = pet.json color")
+	var en := CustomPets.item_of(by["en_dog"])
+	var ja := CustomPets.item_of(by["ja_owl"])
+	_check(en.personality == "熱血健身夥伴" and en.color == "#abc" and ja.personality == "傲嬌" and ja.color == "#11223344",
+		"personality by its English (any case, padded) or Japanese name; #rgb and #rrggbbaa colours")
+	var bad := CustomPets.item_of(by["bad_fox"])
+	_check((bad.incompatible_accessories as Array).is_empty() and bad.personality == "" and bad.color == "#cccccc" and bad.license == "",
+		"wrong types / unknown personality / non-hex colour: ignored, defaults kept")
+	var mixed := CustomPets.item_of(by["mixed"])
+	_check(mixed.incompatible_accessories == ["neck_bow"] and mixed.color == "#cccccc" and mixed.personality == "", "only well-formed accessory ids are kept (%s)" % [mixed.incompatible_accessories])
+	_check(String(CustomPets.item_of(by["long_lic"]).license) == "x".repeat(CustomPets.MAX_LICENSE), "license: control characters dropped, cut at %d" % CustomPets.MAX_LICENSE)
+	var plain := CustomPets.item_of(by["plain"])
+	_check((plain.incompatible_accessories as Array).is_empty() and plain.personality == "" and plain.color == "#cccccc" and plain.license == "", "no pet.json: no store fields")
+	var prizes := PrizeTable.new(AppConfig.repo_root().path_join("prizes.json"))
+	var ids_ok := true
+	for id in prizes.by_id:
+		ids_ok = ids_ok and CustomPets.acc_id_ok(String(id))
+	_check(ids_ok and not CustomPets.acc_id_ok("Neck_Bow") and not CustomPets.acc_id_ok("a/b") and not CustomPets.acc_id_ok(""), "every prizes.json id is a valid accessory id; odd ones are not")
+	_check(CustomPets.color_ok("#fff") and CustomPets.color_ok("#FFFFFF80") and not CustomPets.color_ok("fff") and not CustomPets.color_ok("#ggg") and not CustomPets.color_ok("#12345"),
+		"color_ok: #rgb / #rgba / #rrggbb / #rrggbbaa only")
+	prizes.refresh_custom_pets(null, root)
+	_check(not HenLook.is_compatible(prizes.by_id.get("custom:moon_cat", {}), "neck_gold_chain") and prizes.by_id.has("custom:moon_cat"),
+		"through PrizeTable.refresh_custom_pets: the catalogue item carries the list too")
+
+	# personality: the player's pick > the pack's pet.json > CUSTOM_DEFAULT; built-in pets stay fixed
+	PetBond.reset()
+	_check(CustomPets.personality_of("custom:moon_cat") == "熱血健身夥伴" and CustomPets.personality_of("moon_cat") == "熱血健身夥伴" and CustomPets.personality_of("custom:nope") == "",
+		"CustomPets.personality_of by prize id or folder id")
+	_check(PetBond.personality("custom:moon_cat") == "熱血健身夥伴" and PetBond.personality("custom:ja_owl") == "傲嬌", "PetBond: a pack starts with its own personality")
+	_check(PetBond.personality("custom:plain") == PetBond.CUSTOM_DEFAULT and PetBond.personality("custom:bad_fox") == PetBond.CUSTOM_DEFAULT, "no / wrong personality: CUSTOM_DEFAULT")
+	_check(PetBond.set_personality("custom:moon_cat", "冷面毒舌") and PetBond.personality("custom:moon_cat") == "冷面毒舌", "the player's pick wins over the pack's")
+	_check(PetBond.personality("char_dragon") == "傲嬌" and PetBond.personality("") == "亞洲虎媽", "built-in pets keep their fixed personality")
+	_check(PetBond.personality_from("Zen Master") == "佛系溫泉大師" and PetBond.personality_from("열혈 코치") == "熱血健身夥伴" and PetBond.personality_from("傲嬌") == "傲嬌"
+		and PetBond.personality_from("Grumpy") == "" and PetBond.personality_from("") == "", "personality_from: Chinese key or en / ja / ko name, nothing else")
+	PetBond.reset()
+
+	# rig front layers: the corgi's rig (face_over_1..4) as a custom pack keeps them; HenRig uses them
+	var corgi := "res://assets/sprites/characters/corgi/rig/"
+	var rig_dir := _tmp.path_join("pets_rig").path_join(CustomPets.FOLDER).path_join("corgi_copy")
+	for f in DirAccess.get_files_at(corgi):
+		if f.ends_with(".png") or f.ends_with(".json"):
+			_put_bytes(rig_dir.path_join("rig").path_join(f), FileAccess.get_file_as_bytes(corgi + f))
+	CustomPets.scan(rig_dir.get_base_dir())
+	var rd := CustomPets.rig_data(rig_dir)
+	_check(not rd.is_empty() and (rd.faces_over as Dictionary).size() == 4 and (rd.heads_over as Dictionary).is_empty(), "custom rig pack: face_over_1..4.png are read (%d)" % (rd.get("faces_over", {}) as Dictionary).size())
+	var hr := HenRig.new()
+	var set_ok := hr.setup(null, rig_dir + "/", 256)
+	_check(set_ok and hr._faces_over.size() == 4 and (rd.anchors["1"] as Dictionary).has("acc_fit") == FileAccess.get_file_as_string(corgi + "anchors.json").contains("acc_fit"),
+		"HenRig draws a custom pack's front layers; acc_fit survives in the anchors")
+	hr.free()
+
+	# bundle: several pack folders in one zip -> one pack each, in ONE import_file call
+	var src := _tmp.path_join("pack_downloads")
+	DirAccess.make_dir_recursive_absolute(src)
+	var broot := _tmp.path_join("pets_bundle").path_join(CustomPets.FOLDER)
+	var files := {"HOW_TO_INSTALL.txt": "drop me on Import Pet".to_utf8_buffer(), "LICENSE.txt": "personal use".to_utf8_buffer()}
+	for n: String in ["Pet A", "pet_b", "pet_c"]:
+		files[n + "/pet.json"] = JSON.stringify({"name": n.to_upper(), "personality": "Tsundere", "color": "#112233", "incompatible_accessories": ["neck_bow"], "license": "L " + n}).to_utf8_buffer()
+		files[n + "/pet.png"] = png
+		files[n + "/LICENSE_PERSONAL_USE.txt"] = "x".to_utf8_buffer()
+	_zip(src.path_join("Bundle.zip"), files)
+	var r := CustomPets.import_file(src.path_join("Bundle.zip"), broot)
+	_check(r.ok and r.kind == "bundle" and (r.packs as Array).size() == 3 and r.id == "pet_a" and r.name == "PET A, PET_B, PET_C", "one import_file call -> 3 packs (%s)" % [r])
+	_check(_subdirs(broot) == ["pet_a", "pet_b", "pet_c"] and DirAccess.get_files_at(broot.path_join("pet_b")).size() == 2, "one folder per pet; only pet.json + pet.png unpacked")
+	var bpacks := CustomPets.scan(broot)
+	var kept := bpacks.size() == 3
+	for p: Dictionary in bpacks:
+		var it := CustomPets.item_of(p)
+		kept = kept and it.personality == "傲嬌" and it.color == "#112233" and it.incompatible_accessories == ["neck_bow"] and String(it.license).begins_with("L ")
+	_check(kept, "every pet of the bundle keeps its pet.json fields")
+	r = CustomPets.import_file(src.path_join("Bundle.zip"), broot)
+	_check(r.ok and _subdirs(broot).size() == 6 and "pet_a_2" in _subdirs(broot), "the same bundle again: new folders (_2), nothing overwritten")
+	_zip(src.path_join("wrapped.zip"), {"My Bundle/x/pet.png": png, "My Bundle/y/pet.png": png, "My Bundle/readme.txt": "hi".to_utf8_buffer()})
+	r = CustomPets.import_file(src.path_join("wrapped.zip"), _tmp.path_join("pets_wrapped"))
+	_check(r.ok and r.kind == "bundle" and _subdirs(_tmp.path_join("pets_wrapped")) == ["x", "y"], "a bundle wrapped in one top folder works too")
+	_zip(src.path_join("single.zip"), {"solo/pet.json": "{}".to_utf8_buffer(), "solo/pet.png": png, "solo/rig/x.png": png})
+	r = CustomPets.import_file(src.path_join("single.zip"), _tmp.path_join("pets_single"))
+	_check(r.ok and r.kind == "pack" and (r.packs as Array).size() == 1 and String(r.packs[0].id) == "solo", "a one-pet zip is still a pack (kind pack, packs = [it])")
+	_check(CustomPets._pack_roots(["A/pet.json", "A/rig/anchors.json", "A/sub/pet.png", "B/pet.png", "x.txt"]) == ["A/", "B/"]
+		and CustomPets._pack_roots(["pet.png", "A/pet.json"]) == [""] and CustomPets._pack_roots(["a.png"]).is_empty(), "pack folders: nested ones belong to their parent; a root pack takes all")
+
+	# all or nothing, limits, path checks
+	var froot := _tmp.path_join("pets_fail").path_join(CustomPets.FOLDER)
+	var big := "{\"name\": \"" + "x".repeat(CustomPets.MAX_JSON_BYTES) + "\"}"
+	_zip(src.path_join("half.zip"), {"a/pet.png": png, "z/pet.json": big.to_utf8_buffer()})
+	r = CustomPets.import_file(src.path_join("half.zip"), froot)
+	_check(not r.ok and r.error == "no_image" and _subdirs(froot).is_empty(), "one pet of a bundle fails -> the ones already made are removed (%s)" % [_subdirs(froot)])
+	var many := {}
+	for i in CustomPets.IMPORT_MAX_PACKS + 1:
+		many["p%02d/pet.png" % i] = png
+	_zip(src.path_join("many.zip"), many)
+	r = CustomPets.import_file(src.path_join("many.zip"), froot)
+	_check(not r.ok and r.error == "too_big" and _subdirs(froot).is_empty(), "more than %d pets in one zip: rejected, nothing written" % CustomPets.IMPORT_MAX_PACKS)
+	_zip(src.path_join("evil_bundle.zip"), {"a/pet.png": png, "b/pet.png": png, "b/../../escape/pet.png": png})
+	r = CustomPets.import_file(src.path_join("evil_bundle.zip"), froot)
+	_check(not r.ok and r.error == "unsafe_zip" and _subdirs(froot).is_empty() and not DirAccess.dir_exists_absolute(_tmp.path_join("escape")), "a \"..\" entry rejects the whole bundle")
+	_check(CustomPets._import_cap(0) == CustomPets.IMPORT_MAX_BYTES and CustomPets._import_cap(1) == CustomPets.IMPORT_MAX_BYTES
+		and CustomPets._import_cap(2) == CustomPets.IMPORT_MAX_BYTES * 2 and CustomPets._import_cap(8) == CustomPets.IMPORT_MAX_BUNDLE_BYTES
+		and CustomPets.IMPORT_MAX_BYTES == 50 * 1024 * 1024 and CustomPets.IMPORT_MAX_BUNDLE_BYTES == 150 * 1024 * 1024,
+		"size cap: 50 MB for one pet, 50 MB per pet in a bundle, 150 MB at most")
