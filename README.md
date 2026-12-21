@@ -36,8 +36,8 @@ Want to support development and collect more hand-crafted pets?
 1. Install **Godot 4.7** (standard edition — no GodotSteam or C++ plugins required).
 2. Clone and import once:
    ```bash
-   git clone https://github.com/dcbrosstudio/token-eater-open.git
-   cd token-eater-open
+   git clone https://github.com/DavidRChang/token-eater.git
+   cd token-eater
    godot --headless --path godot --import
    ```
 3. Run:
