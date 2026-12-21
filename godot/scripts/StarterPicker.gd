@@ -260,6 +260,15 @@ func _finish() -> void:
 	picked.emit(_picks.duplicate())
 
 
+## Open-source edition (v0.3.1): the last pick is in and Main makes the hens next. Every button goes off and the gold
+## one says so, so the window never looks frozen while the other agents' hens spawn (Main._on_starter_picked).
+func show_waking() -> void:
+	for id in _cards:
+		(_cards[id] as Button).disabled = true
+	_go.disabled = true
+	_go.text = Lang.t("正在叫醒你的夥伴…")
+
+
 ## Tests: press the button through every agent. choice: one pet id for all of them, or {agent: pet id} (others = Hen).
 func pick_for_test(choice = HEN) -> void:
 	while not _done:

@@ -18,20 +18,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BUNDLE = ROOT / "godot" / "bundle"
 FILES = ["config.json", "prizes.json", "reset_offers.json", "tools/win_passthrough.ps1"]
-FOLDERS = ["third_party/claude-auto-retry"]   # macOS auto-continue helper (AutoRetryMac.gd), MIT
 
 
 def sources() -> dict:
     """bundle-relative path -> repo file it is copied from (tools/build_release.py checks the export against this)."""
-    out = {}
-    for rel in FILES:
-        out[Path(rel).name] = ROOT / rel
-    for rel in FOLDERS:
-        src = ROOT / rel
-        for f in sorted(src.rglob("*")):
-            if f.is_file():
-                out[(Path(src.name) / f.relative_to(src)).as_posix()] = f
-    return out
+    return {Path(rel).name: ROOT / rel for rel in FILES}
 
 
 def _writable(func, path, _exc):
@@ -40,7 +31,7 @@ def _writable(func, path, _exc):
 
 
 def main() -> int:
-    missing = [rel for rel in FILES + FOLDERS if not (ROOT / rel).exists()]
+    missing = [rel for rel in FILES if not (ROOT / rel).is_file()]
     if missing:
         print("missing: " + ", ".join(missing), file=sys.stderr)
         return 1
@@ -55,8 +46,6 @@ def main() -> int:
         shutil.copyfile(src, dst)
     for rel in FILES:
         print(f"bundle/{Path(rel).name}  <-  {rel}")
-    for rel in FOLDERS:
-        print(f"bundle/{Path(rel).name}/  <-  {rel}/")
     return 0
 
 

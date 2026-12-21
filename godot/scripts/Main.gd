@@ -212,7 +212,7 @@ var _feast_badge: FeastBadge     # 「N× 大餐！」牌子（World 底下，z 
 var _egg: Egg               # 窩裡那顆蛋（null = 窩空）；最多一顆是設計寫死的，不做堆疊
 var _nest_deco: Sprite2D    # 窩飾（prizes.json type nest_deco 的 image），NestFront 的子節點；沒裝或沒圖就隱藏
 var _float_settings: LabelSettings
-var _auto: AutoContinue      # 額度用完時的母雞 + 「自動繼續 Claude」（2026-11-16 Daniel）；回放模式沒有
+var _auto: AutoContinue      # 額度用完時的母雞（open-source edition: nap only, no auto-continue）；回放模式沒有
 var _napping := false        # 額度用完（AutoContinue.nap_changed）：等 NAP_DELAY_SEC 之後雞才真的睡（_nap_started）
 var _nap_started := false    # 雞已經打完呵欠睡著了（提示、鬧鐘、Z 都出來了）
 var _nap_seq := 0            # 每次用完／重置 +1：延後的「睡著」看到號碼變了就不睡（還沒睡就重置了）
@@ -224,10 +224,6 @@ var _nap_z: Timer            # 睡著時每 BED_Z_SEC 飄一個 Z
 var _clock: Sprite2D         # 窩邊的鬧鐘（assets 有 alarm_clock.png 才有；ART_PROMPTS 第十三批）
 var _clock_ring: Array = []  # 響的時候輪流換的兩張（alarm_clock_ring_1/2.png；缺一張就只搖靜止那張）
 var _auto_status := ""       # 設定頁「自動繼續 Claude」那排現在的狀態（已翻好；空 = 平常的說明）
-var _auto_link := ""         # 那排的連結（缺 Node.js 時是 nodejs.org）
-var _mac_job: Thread         # macOS 裝／拆 claude-auto-retry（AutoRetryMac）在背景跑；null = 沒在跑
-var _mac_job_on := false
-var _mac_settings_err := ""
 var _share: ShareCard        # 正在存、放剪貼簿的胖胖卡（同時只做一張）；null = 沒在做
 var _share_last := {}         # 分享面板最後畫好的預覽 {style, img}：按「複製圖片」就存這張
 var _share_want := ""         # 預覽：畫完這張接著要畫的樣子（空 = 沒有）
@@ -553,8 +549,6 @@ func _exit_tree() -> void:
 	_pass.stop()   # --quit-after 或 Esc 以外的結束路徑也要收掉小幫手
 	if _single != null:
 		_single.stop()
-	if _mac_job != null:
-		_mac_job.wait_to_finish()
 
 
 func _quit() -> void:
@@ -623,7 +617,6 @@ func _process(_delta: float) -> void:
 	if _accounts_sec >= ACCOUNTS_RESCAN_SEC:   # 新登入的帳號（多一個 .claude-* 資料夾）不用重開遊戲就多一隻雞
 		_accounts_sec = 0.0
 		_refresh_accounts()
-	_poll_mac_job()
 	_update_timer_label()
 	_update_session_label()
 	_update_weekly_labels()
@@ -4103,6 +4096,10 @@ func _starter_agents() -> Array:
 ## put on that agent's hens only (every account of that agent); an agent that got the Hen is left as it is.
 ## Then the hens come out (_finish_picking).
 func _on_starter_picked(picks: Dictionary) -> void:
+	if _starter != null and AppConfig.live_game():   # open-source edition (v0.3.1): feedback before the hens spawn
+		_starter.show_waking()
+		await get_tree().process_frame
+		await get_tree().process_frame   # the first resumes before this frame is drawn; after the second it is on screen
 	cfg.starter_picked = true
 	cfg.save_window()
 	if _starter != null:
@@ -4468,7 +4465,6 @@ func _build_dashboard() -> void:
 	_dash.meeting_requested.connect(_start_meeting)
 	_dash.language_changed.connect(_on_language_changed)
 	_dash.sound_changed.connect(_on_sound_changed)
-	_dash.auto_continue_toggled.connect(_on_auto_continue_toggled)
 	_dash.reset_reminders_toggled.connect(_on_reset_reminders_toggled)
 	_dash.reset_restore_requested.connect(_on_reset_restore)
 	_dash.equip_requested.connect(_on_equip_requested)
@@ -4515,7 +4511,6 @@ func _open_dashboard() -> void:
 	_dash.set_language(cfg.language)
 	_dash.set_sound(cfg.sound, cfg.volume)
 	_dash.set_autostart(Autostart.is_enabled())   # 以系統那邊的檔為準：玩家可能從系統設定刪掉了
-	_dash.set_auto_continue(cfg.auto_continue, _auto_status, _mac_job != null, _auto_link, cfg.auto_reopen)
 	_sync_dash_reset()
 	_dash.zoom_max = _zoom_cap()
 	_dash.open_at(head, cfg.zoom, hen_bottom, _panel_scale(), _hen_rects())
@@ -4580,76 +4575,12 @@ func _on_sound_changed(on: bool, volume: float) -> void:
 		Sfx.stop_all()
 
 
-## 設定頁「自動繼續 Claude」（2026-11-16 Daniel）：on = 玩家在同意畫面按了「允許」（reopen = 那格「重開關掉的視窗」）。
-## 打開：Claude 的 autoContinueAtUsageLimit 被關過就打開（ClaudeSettings，先備份）；macOS 再在背景裝 claude-auto-retry（AutoRetryMac），
-## 裝失敗就整個退回（設定改回去、開關不勾、那排寫原因）。關掉：當初是我們改的設定改回去；macOS 拿掉 ~/.zshrc 那段。
-func _on_auto_continue_toggled(on: bool, reopen: bool) -> void:
-	if cfg != null and cfg.strict_privacy:   # Strict Privacy Mode: auto-continue edits ~/.claude/settings.json, which is never touched
-		_finish_auto(false, "Off in Strict Privacy Mode")
-		return
-	if _mac_job != null:
-		return   # 上一次還在跑（勾選框本來就鎖著）
-	var mac := OS.get_name() == "macOS"
-	if on:
-		cfg.auto_reopen = reopen
-		var res := ClaudeSettings.enable(TokenEngine.claude_dir(), AppConfig.data_dir())
-		if bool(res.flipped):
-			cfg.auto_flipped = true
-		var err := Lang.t(String(res.error)) if String(res.error) != "" else ""
-		if mac:
-			_start_mac_job(true, err)
-			return
-		_finish_auto(true, err)
-		return
-	_undo_settings()
-	if mac:
-		_start_mac_job(false, "")
-		return
-	_finish_auto(false, "")
-
-
-func _undo_settings() -> void:
-	if cfg.auto_flipped:
-		ClaudeSettings.restore(TokenEngine.claude_dir())
-		cfg.auto_flipped = false
-
-
-func _finish_auto(on: bool, status: String, link := "") -> void:
-	cfg.auto_continue = on
-	cfg.save_window()
-	if status == "" and on and OS.get_name() == "macOS":   # Windows 開著就不寫字（2026-11-21 David：那排只留一行，開關看得出開了）
-		status = Lang.t("已開：開一個新的終端機視窗就生效")
-	_auto_link = link
-	_set_auto_status(status)
-	_update_nap_text()
-
-
+## Open-source edition (v0.3.1): there is no "Auto-continue Claude" (the Settings row is gone). The game never writes
+## ~/.claude/settings.json, never installs claude-auto-retry and never reopens Claude windows: it is read-only on
+## ~/.claude. The hen still naps when Claude hits a usage limit (AutoContinue only watches the session % for that).
+## AutoContinue.note (status text for the removed row) is just remembered here.
 func _set_auto_status(text: String) -> void:
 	_auto_status = text
-	_dash.set_auto_continue(cfg.auto_continue, _auto_status, _mac_job != null, _auto_link, cfg.auto_reopen)
-
-
-func _start_mac_job(on: bool, settings_err: String) -> void:
-	_mac_job_on = on
-	_mac_settings_err = settings_err
-	var dry := cfg.reopen_dry_run
-	_mac_job = Thread.new()
-	_mac_job.start(func() -> Dictionary: return AutoRetryMac.setup(dry) if on else AutoRetryMac.teardown(dry))
-
-
-func _poll_mac_job() -> void:
-	if _mac_job == null or _mac_job.is_alive():
-		return
-	var res: Dictionary = _mac_job.wait_to_finish()
-	_mac_job = null
-	if not _mac_job_on:
-		_finish_auto(false, "" if bool(res.get("ok", false)) else String(res.get("error", "")))
-		return
-	if bool(res.get("ok", false)):
-		_finish_auto(true, _mac_settings_err)
-		return
-	_undo_settings()
-	_finish_auto(false, String(res.get("error", "?")), AutoRetryMac.NODE_URL if bool(res.get("need_node", false)) else "")
 
 
 ## 設定頁大小那排按了 − 或 +：套用並寫 window.json。

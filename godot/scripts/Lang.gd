@@ -52,7 +52,8 @@ static func t(s: String) -> String:
 
 
 ## The plain hen's name as a pet ("Hen"; StarterPicker, Pets tab. 2026-12-13 David: was "Default Hen" / 預設母雞).
-## Chinese: 母雞. That string is already the key of the settings row ("Hens"), so the other languages use the old key.
+## Chinese: 母雞. That string used to be the key of the settings row too ("Hens"; open-source edition v0.3.1: that row is
+## 「Agent 數量」 / "Number of agents"), so the other languages use the old key.
 static func hen_name() -> String:
 	return "母雞" if current() == "zh" else t("預設母雞")
 

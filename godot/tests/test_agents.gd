@@ -290,7 +290,7 @@ func _test_main_codex_only(home: String) -> void:
 	menu_list.get_child(1).pressed.emit()
 	_check(counts == [["codex", 2]] and dash._count_menu == null and dash._count_btns["agent:codex"].text == "2", "選 2：發 hen_count_changed、收起來")
 	dash.set_claude_on(false)
-	_check(dash._claude_rows.size() == 4 and dash._claude_rows.all(func(m): return not m.visible), "Claude 關掉：Weekly、Fable、自動繼續、重置券那幾排藏起來")
+	_check(dash._claude_rows.size() == 3 and dash._claude_rows.all(func(m): return not m.visible), "Claude 關掉：Weekly、Fable、重置券那幾排藏起來（open-source edition v0.3.1: no auto-continue row）")
 	_check(not dash._alert_title.text.contains("Claude"), "叫一聲那排拿掉 Claude")
 	dash.set_claude_on(true)
 	_check(dash._claude_rows.all(func(m): return m.visible), "Claude 開著：那幾排回來")

@@ -781,7 +781,10 @@ func _update_tip() -> void:
 	var now := Time.get_unix_time_from_system()
 	var sec := _secs_left(_main, now)
 	if _main.is_empty():
-		_tip_main.text = Lang.t("%s 讀取中…") % _name if not _awake else token_detail(_name, posmod(_count_total, maxi(cfg.deflate_counts, 1)), cfg)
+		var line: String = Lang.t("%s 讀取中…") % _name if not _awake else token_detail(_name, posmod(_count_total, maxi(cfg.deflate_counts, 1)), cfg)
+		if _awake and String(account.get("service", "")) == "antigravity":   # open-source edition (v0.3.1): why there is no % yet
+			line += "\n" + Lang.t("額度 % 會在你開始用 AI agent 幾分鐘後出現\n在那之前，血條顯示即時吃掉的 token")
+		_tip_main.text = line   # one assignment per frame (a Label with the same text does not re-layout)
 	elif sec < 0:
 		_tip_main.text = "%s %d%%" % [_window_title(_name, _main), roundi(float(_main.pct))]
 	else:

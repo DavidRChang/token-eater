@@ -121,18 +121,5 @@ func _run() -> void:
 	_dash.set_sound(false, 0.7)   # 靜音的樣子（標題列喇叭打叉、音量那排變淡）
 	await _wait(10)
 	_save(_dash, "dash_settings_muted.png")
-	_dash.set_auto_continue(true)   # 自動繼續 Claude 開著（Windows：不寫字，只有開關）
-	_dash._show_bubble(_dash._ac_info, Dashboard.AC_TIP)   # 滑過 ⓘ：小氣泡
-	await _wait(10)
-	_save(_dash, "dash_settings_auto.png")
-	_dash._hide_bubble()
-	_dash.set_auto_continue(false, Lang.t("需要 Node.js %d 以上（nodejs.org）") % 18, false, "https://nodejs.org/")
-	await _wait(10)
-	_save(_dash, "dash_settings_auto_err.png")
-	for os_name in ["Windows", "macOS"]:   # 同意畫面兩種
-		_dash._show_consent(os_name)
-		await _wait(10)
-		_save(_dash, "dash_consent_%s.png" % os_name.to_lower())
-		_dash._close_consent()
-		await _wait(2)
+	# open-source edition (v0.3.1): no "Auto-continue Claude" row, so no auto-continue / consent shots
 	quit(0)

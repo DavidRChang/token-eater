@@ -1590,7 +1590,7 @@ func _build_settings_page() -> VBoxContainer:
 		"antigravity": [_add_row(list, _switch_row(AppConfig.WEEKLY_ANTIGRAVITY, "Antigravity Weekly 使用率條"))]}
 	for s in _service_rows:
 		_show_rows(_service_rows[s], false)
-	_claude_rows += [_add_row(list, _build_auto_row()), _add_row(list, _ticket_row())]
+	_claude_rows += [_add_row(list, _ticket_row())]   # open-source edition (v0.3.1): no "Auto-continue Claude" row
 	if Autostart.supported():
 		_add_row(list, _boot_row())
 
@@ -2084,7 +2084,7 @@ func _hens_row() -> HBoxContainer:
 	col.add_theme_constant_override("separation", 4)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(_row_title("母雞"))
+	col.add_child(_row_title("Agent 數量"))   # open-source edition (v0.3.1): "Number of agents" (was 母雞 / "Hens")
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 8)
@@ -2384,6 +2384,8 @@ func _build_auto_row() -> HBoxContainer:
 ## Main 告訴它現在的樣子（不發訊號）：on = 開著；status = 標題下面那行（Main 給的已經翻好；空 = 不顯示）；
 ## busy = 正在設定（開關先不能按、變淡）；link = 出錯時給一個網址（例如 nodejs.org）。_reopen 不用了（同意畫面那格拿掉，Windows 一律重開）。
 func set_auto_continue(on: bool, status := "", busy := false, link := "", _reopen := true) -> void:
+	if _ac_btn == null:
+		return   # open-source edition: the row is not built
 	_show_switch(_ac_btn, on)
 	_ac_btn.disabled = busy
 	_ac_btn.modulate.a = 0.5 if busy else 1.0

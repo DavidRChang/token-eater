@@ -7,6 +7,8 @@ extends SceneTree
 ##       data. Nothing there is read (no watcher, status, WSL, usage endpoint, accounts scan, tickets, jump; a fresh
 ##       transcript line and a "waiting" session change nothing). Tokens arrive only through local OTel.
 ##   [5] Default mode never opens the OTel port.
+##   [6] v0.3.1 dogfood fixes: start-up baselines off the main thread (Antigravity, Codex), quick quota retries, the
+##       starter picker's "Waking up" state, no auto-continue anywhere, "Number of agents", version in the presets.
 ##   godot --headless --path godot -s res://tests/test_oss_roster.gd
 
 const WinPassthrough := preload("res://scripts/WinPassthrough.gd")   # not a class_name
@@ -43,6 +45,7 @@ func _run() -> void:
 	_test_flags()
 	await _test_strict_runtime()
 	await _test_default_no_otel()
+	await _test_v031()
 	AppConfig.test_overrides = {}
 	AppConfig._data_arg = null
 	_restore_env()
@@ -322,3 +325,112 @@ func _test_default_no_otel() -> void:
 	e.queue_free()
 	await process_frame
 	_restore_env()
+
+
+# ---------------------------------------------------------------- [6] v0.3.1
+
+func _wait_until(cond: Callable, sec: float) -> bool:
+	var t0 := Time.get_ticks_msec()
+	while not bool(cond.call()) and Time.get_ticks_msec() - t0 < int(sec * 1000.0):
+		await process_frame
+	return bool(cond.call())
+
+
+func _test_v031() -> void:
+	print("[6] v0.3.1: async start-up baselines, quick quota retries, waking picker, no auto-continue, Number of agents")
+	_check(not AppConfig.live_game(), "under a test script live_game() is false (tests keep the synchronous start-up)")
+
+	# Antigravity: start() returns at once, the baseline comes back from WorkerThreadPool, nothing is counted twice
+	var ag := _tmp.path_join("ag")
+	var ag_log := ag.path_join("brain/conv-1").path_join(AntigravityUsage.TRANSCRIPT)
+	_write(ag_log, JSON.stringify({"step_index": 0, "type": "PLANNER_RESPONSE", "model": "gemini-test", "input_tokens": 100, "cache_read_tokens": 0, "output_tokens": 20}) + "\n")
+	var got: Array = []
+	var u := AntigravityUsage.new()
+	_check(not u.async_start, "AntigravityUsage.async_start follows live_game() (off here)")
+	u.async_start = true
+	u.tokens.connect(func(n: int) -> void: got.append(n))
+	get_root().add_child(u)
+	u.start(ag)
+	_check(u._convs.is_empty() and u._start_task >= 0, "async start(): returns at once, brain/ is walked on WorkerThreadPool")
+	var adopted: bool = await _wait_until(func(): return u._start_task < 0, 5.0)
+	_check(adopted and u._base == null and u._convs.has("conv-1") and int(u._convs["conv-1"].max_step) == 0 and u._model == "gemini-test",
+		"baseline adopted on the main thread: the conversation, its last step, the model")
+	_check(got.is_empty(), "nothing from before the start is counted (%s)" % [got])
+	_append(ag_log, JSON.stringify({"step_index": 1, "type": "PLANNER_RESPONSE", "model": "gemini-test", "input_tokens": 300, "cache_read_tokens": 0, "output_tokens": 30}) + "\n")
+	u.poll_now()
+	_check(got == [330], "a reply after the start is counted once (%s)" % [got])
+
+	# quota: quick retries until the first % arrives, then the normal pace
+	_check(AntigravityUsage.EARLY_POLL_SEC <= 15.0 and AntigravityUsage.EARLY_POLL_SEC < AntigravityUsage.USAGE_POLL_SEC, "quota retries every %.0f s until the first answer" % AntigravityUsage.EARLY_POLL_SEC)
+	u.usage_poll_now()
+	_check(u._groups.is_empty() and is_equal_approx(u._usage_wait, AntigravityUsage.EARLY_POLL_SEC), "no quota yet: next ask in %.0f s (%.1f)" % [AntigravityUsage.EARLY_POLL_SEC, u._usage_wait])
+	u._groups = [{"name": "test"}]
+	u.usage_poll_now()
+	_check(is_equal_approx(u._usage_wait, AntigravityUsage.USAGE_POLL_SEC), "quota known: back to every %.0f s" % AntigravityUsage.USAGE_POLL_SEC)
+	u._groups = []
+	u._early = AntigravityUsage.EARLY_POLLS
+	u.usage_poll_now()
+	_check(is_equal_approx(u._usage_wait, AntigravityUsage.USAGE_POLL_SEC), "after %d quick rounds without an answer: every %.0f s" % [AntigravityUsage.EARLY_POLLS, AntigravityUsage.USAGE_POLL_SEC])
+	u.queue_free()
+
+	# Codex: the same background baseline
+	var cx := _tmp.path_join("codex")
+	var roll := cx.path_join("sessions/2026/12/20/rollout-2026-12-20T00-00-00-test.jsonl")
+	_write(roll, JSON.stringify({"type": "session_meta", "payload": {"timestamp": "2026-12-20T00:00:00Z"}}) + "\n")
+	var c := CodexUsage.new()
+	_check(not c.async_start, "CodexUsage.async_start follows live_game() (off here)")
+	c.async_start = true
+	get_root().add_child(c)
+	c.start(cx)
+	_check(c._files.is_empty() and c._start_task >= 0, "Codex async start(): returns at once")
+	adopted = await _wait_until(func(): return c._start_task < 0, 5.0)
+	_check(adopted and c._base == null and c._files.has(roll) and int(c._files[roll].off) == FileAccess.get_file_as_bytes(roll).size(),
+		"Codex baseline adopted: the session is registered from its end")
+	c.queue_free()
+	await process_frame
+
+	# starter picker: the last pick locks the window and says so
+	var p := StarterPicker.new()
+	p.setup(StarterPicker.eligible(PrizeTable.new(AppConfig.repo_root().path_join("prizes.json"))), "res://assets/sprites/hen/")
+	p.show_waking()
+	_check(p._cards.values().all(func(b): return (b as Button).disabled) and p._go.disabled and p._go.text == Lang.t("正在叫醒你的夥伴…"),
+		"starter picker: every button off, \"%s\" on the gold one" % p._go.text)
+	p.free()
+
+	# auto-continue is gone: nothing can write ~/.claude/settings.json or install claude-auto-retry
+	_check(not ResourceLoader.exists("res://scripts/ClaudeSettings.gd") and not ResourceLoader.exists("res://scripts/AutoRetryMac.gd")
+		and not ResourceLoader.exists("res://tests/test_autocontinue.gd"), "no ClaudeSettings.gd / AutoRetryMac.gd / test_autocontinue.gd")
+	_check(not DirAccess.dir_exists_absolute(AppConfig.repo_root().path_join("third_party")), "no vendored claude-auto-retry (third_party/)")
+	var data := _tmp.path_join("data_v031")
+	_write(data.path_join("window.json"), JSON.stringify({"auto_continue": true, "auto_flipped": true, "auto_reopen": true}))
+	AppConfig._data_arg = data
+	var cfg := AppConfig.load_default()
+	AppConfig._data_arg = null
+	_check(not cfg.strict_privacy and not cfg.auto_continue and not cfg.auto_flipped, "default mode too: an old window.json cannot turn auto-continue on")
+	var a := AutoContinue.new()
+	var on := AppConfig.new()
+	on.auto_continue = true
+	on.auto_reopen = true
+	a.setup(on, null, data)
+	_check(not a._can_reopen() and a.retry_dir == "", "AutoContinue never reopens Claude or reads ~/.claude-auto-retry (even if auto_continue were set)")
+	a.free()
+	var dash := FileAccess.get_file_as_string("res://scripts/Dashboard.gd")
+	_check(not dash.contains("_add_row(list, _build_auto_row())") and dash.contains("_row_title(\"Agent 數量\")"), "Settings: no Auto-continue Claude row; the agents row is \"Agent 數量\"")
+	var main_src := FileAccess.get_file_as_string("res://scripts/Main.gd")
+	_check(not main_src.contains("_on_auto_continue_toggled") and not main_src.contains("ClaudeSettings.") and not main_src.contains("AutoRetryMac."),
+		"Main: no auto-continue handler, no settings.json writer, no claude-auto-retry installer")
+
+	# the exe's version resource follows project.godot
+	var ver := String(ProjectSettings.get_setting("application/config/version"))
+	var v3 := ver if ver.count(".") == 2 else ver + ".0"
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	_check(presets.contains("application/file_version=\"%s.0\"" % v3) and presets.contains("application/product_version=\"%s.0\"" % v3), "export presets carry the project version (%s)" % v3)
+
+	# "Number of agents" + the new lines in every language (zh = the key itself)
+	for want in [["en", "Number of agents", "Waking up your pets…"], ["ja", "エージェント数", "仲間を起こしています…"],
+			["ko", "에이전트 수", "친구들을 깨우는 중…"], ["zh", "Agent 數量", "正在叫醒你的夥伴…"]]:
+		Lang.apply(String(want[0]))
+		_check(Lang.t("Agent 數量").replace(Lang.WJ, "") == want[1] and Lang.t("正在叫醒你的夥伴…").replace(Lang.WJ, "") == want[2], "%s: %s / %s" % want)
+	Lang.apply("en")
+	_check(Lang.t("母雞") == "Hen" and Lang.t("額度 % 會在你開始用 AI agent 幾分鐘後出現\n在那之前，血條顯示即時吃掉的 token").begins_with("Usage % appears a few minutes"),
+		"en: 母雞 = Hen (no more \"Hens\"); the Antigravity usage note")

@@ -15,6 +15,10 @@ that does it (all under `godot/scripts/`), so you can check it yourself. There a
   empty); only the `reset_offers.json` that ships with the game is read.
 - **Prompts, code and message text are never stored or sent.** When a log line is parsed, only its token counts,
   model name, session id, request/message id and timestamp are used, in memory.
+- **Read-only on `~/.claude` and every other agent's folder.** Token Eater Open never modifies `~/.claude/settings.json`
+  (or any other file there), never installs anything into your shell and never reopens Claude Code. The Steam
+  edition's optional "Auto-continue Claude" is not part of this edition (removed in 0.3.1, with `ClaudeSettings.gd`,
+  `AutoRetryMac.gd` and the vendored `claude-auto-retry` helper).
 - **What Token Eater writes:** its own data folder only — the repository root when run from source, or the
   `Token Eater Open` user-data folder in an exported build (Windows `%APPDATA%\Token Eater Open`, macOS
   `~/Library/Application Support/Token Eater Open`, Linux `~/.local/share/Token Eater Open`). That holds progress
@@ -43,14 +47,12 @@ that does it (all under `godot/scripts/`), so you can check it yourself. There a
 | `~/.claude.json` | `Main.gd` / `ResetTicket.gd` | Only the free-reset-ticket fields, to show a ticket reminder. |
 | Other `~/.claude*` folders, `~/.codex` (`$CODEX_HOME`), `~/.grok` (`$GROK_HOME`), `~/.gemini/antigravity` (`$ANTIGRAVITY_HOME`) | `Accounts.gd`, `ClaudeSource.gd`, `CodexUsage.gd`, `GrokUsage.gd`, `AntigravityUsage.gd` | Found accounts can get their own hen; the hens you keep read those agents' local usage logs. Antigravity quota is asked from Antigravity's own language server on `127.0.0.1`. |
 | Claude Code inside WSL (Windows) | `WslClaude.gd` | Runs `cmd.exe /c wsl.exe …` in the background to find and read Claude Code logs inside running WSL distros (a stopped distro is not started). |
-| `~/.claude-auto-retry/status` (macOS / Linux) | `AutoContinue.gd` | Status of the optional auto-continue helper. |
 
-Default Mode only writes outside its data folder if you turn on **auto-continue**: it then sets
-`autoContinueAtUsageLimit` in `~/.claude/settings.json` (and puts it back when you turn it off), and may run
-`where.exe claude` and reopen your Claude sessions in a terminal when a limit resets (`ClaudeSettings.gd`,
-`AutoContinue.gd`). On macOS, after you allow it, it installs the vendored MIT helper
-`third_party/claude-auto-retry` with `node bin/cli.js install` from your login shell (and `uninstall` when you turn
-it off) (`AutoRetryMac.gd`).
+Everything in this table is only **read**. When Claude hits a usage limit the hen naps until the reset
+(`AutoContinue.gd`, which only watches the session % above); nothing is changed in Claude Code's settings.
+
+The usage % (Claude's session bar, Codex / Antigravity bars) appears a few minutes after you start using your AI agent;
+until then, the bar shows live tokens eaten.
 
 ## Strict Privacy Mode
 
@@ -63,7 +65,7 @@ the macOS Keychain, `~/.claude.json`, `~/.claude/settings.json`, `~/.claude-auto
 Codex / Grok / Antigravity folders, and WSL. No request goes to Anthropic or anywhere else.
 
 **Turned off, because each needs one of those files:** session % and weekly bars, hens for other agents and accounts,
-the busy / waiting bubble and the "?" jump, reset-ticket reminders, auto-continue.
+the busy / waiting bubble and the "?" jump, reset-ticket reminders.
 
 **What still happens:**
 - `OtelReceiver.gd` listens on `127.0.0.1:<otel_port>`. It accepts only `POST /v1/metrics` with

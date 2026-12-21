@@ -47,6 +47,9 @@ var _busy := {}                  # path -> 那個 session 最後一次寫東西�
                                  # （2026-12-10：同時開好幾個 Codex session 時，一個做完不能把還在跑的那個也當成閒著）
 var _started := false
 var _sessions_n := 0             # 上次發的同時在忙的 session 數
+var async_start := AppConfig.live_game()   # open-source edition (v0.3.1): start()'s baseline on WorkerThreadPool (tests: synchronous)
+var _start_task := -1            # that task (-1 = none / adopted)
+var _base: CodexUsage            # the detached copy it fills (_collect_start adopts it)
 
 
 ## <codex 目錄>：CODEX_HOME，沒有就家目錄底下的 .codex。
@@ -84,12 +87,12 @@ func start(codex_home: String) -> void:
 	if not available:
 		print("[codex] 沒有 %s：等 Codex 第一次寫紀錄" % _dir)
 		return
-	var all := _walk_all()
-	all.sort_custom(func(a, b): return a.mtime > b.mtime)   # 新的在前
-	for f in all:
-		if f.path.ends_with(".jsonl"):
-			_files[f.path] = {"off": _size(f.path), "total": -1}
-	_read_history(all)
+	if async_start:   # open-source edition (v0.3.1): a big sessions/ tree is walked and read off the main thread
+		_base = CodexUsage.new()
+		_base._dir = _dir
+		_start_task = WorkerThreadPool.add_task(_baseline_into.bind(_base), false, "CodexUsage.start")
+		return
+	_baseline_into(self)
 	print("[codex] 看 %s：%d 個還在寫的 session、額度 %s" % [_dir, _files.size(), "有" if not _snap.is_empty() else "還沒有"])
 	_emit_limits.call_deferred(true)
 	if state != "idle":
@@ -97,9 +100,55 @@ func start(codex_home: String) -> void:
 	_sync_sessions.call_deferred()   # 開場時已經有好幾個在忙：訊號接好之後發
 
 
+## Open-source edition (v0.3.1): the start-up baseline - walk sessions/, register every .jsonl from its end, read the
+## newest sessions' history (rate limits, busy) - into u. Tests: on the main thread (u = self). The game (async_start):
+## on WorkerThreadPool into a detached copy nothing else touches until _collect_start adopts it.
+static func _baseline_into(u: CodexUsage) -> void:
+	var all := u._walk_all()
+	all.sort_custom(func(a, b): return a.mtime > b.mtime)   # 新的在前
+	for f in all:
+		if f.path.ends_with(".jsonl"):
+			u._files[f.path] = {"off": _size(f.path), "total": -1}
+	u._read_history(all)
+
+
+## Adopt the background baseline once it is done (wait = true: wait for it). true = the baseline is in place.
+func _collect_start(wait: bool) -> bool:
+	if _start_task < 0:
+		return true
+	if not wait and not WorkerThreadPool.is_task_completed(_start_task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_start_task)
+	_start_task = -1
+	_files = _base._files
+	_busy = _base._busy
+	_snap = _base._snap
+	_last_write = _base._last_write
+	state = _base.state
+	_base.free()
+	_base = null
+	print("[codex] 看 %s：%d 個還在寫的 session、額度 %s" % [_dir, _files.size(), "有" if not _snap.is_empty() else "還沒有"])
+	_emit_limits(true)
+	if state != "idle":
+		state_changed.emit(state)
+	_sync_sessions()
+	return true
+
+
+func _exit_tree() -> void:
+	if _start_task >= 0:   # never leave the start-up task running
+		WorkerThreadPool.wait_for_task_completion(_start_task)
+		_start_task = -1
+	if _base != null:
+		_base.free()
+		_base = null
+
+
 func _process(delta: float) -> void:
 	if not _started:
 		return
+	if not _collect_start(false):
+		return   # baseline still loading in the background
 	_poll += delta
 	_quick += delta
 	_full += delta
@@ -125,6 +174,7 @@ func _process(delta: float) -> void:
 ## 讀所有檔的新行（測試直接叫）。最近 HOT_SEC 內寫過的每輪都開來看；其他的只看修改時間，變了才開
 ## （舊版 Codex 不壓縮，sessions 裡可能有幾百個 .jsonl）。
 func poll_now() -> void:
+	_collect_start(true)
 	poll_live(true)
 
 

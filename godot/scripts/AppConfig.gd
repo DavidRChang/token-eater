@@ -317,9 +317,10 @@ static func load_default() -> AppConfig:
 		for k in test_overrides:
 			c.set(k, test_overrides[k])
 	c.otel_port = clamp_otel_port(c.otel_port)
-	if c.strict_privacy:   # Strict Privacy Mode: no ~/.claude/.credentials.json, no Anthropic usage endpoint, no ~/.claude/settings.json
+	c.auto_continue = false   # open-source edition (v0.3.1): no auto-continue, ~/.claude/settings.json is never written
+	c.auto_flipped = false
+	if c.strict_privacy:   # Strict Privacy Mode: no ~/.claude/.credentials.json, no Anthropic usage endpoint
 		c.session_usage = false
-		c.auto_continue = false
 	return c
 
 
@@ -599,6 +600,14 @@ func save_window() -> void:
 ## Open-source edition: the OTel port, kept in the unprivileged range.
 static func clamp_otel_port(p: int) -> int:
 	return clampi(p, 1024, 65535)
+
+
+## Open-source edition (v0.3.1): the game is running as itself, not under a tests/*.gd SceneTree script or a recorder
+## (those set a script on the main loop). Start-up log scans then run on WorkerThreadPool (AntigravityUsage /
+## CodexUsage async_start) and the starter picker shows its "Waking up" frame; tests keep the synchronous behaviour.
+static func live_game() -> bool:
+	var ml := Engine.get_main_loop()
+	return ml != null and ml.get_script() == null
 
 
 ## Open-source edition: config.json "strict_privacy" (bool) and "otel_port" (number). Wrong types are ignored.

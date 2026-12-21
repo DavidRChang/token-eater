@@ -45,6 +45,13 @@ Want to support development and collect more hand-crafted pets?
    godot --path godot
    ```
 
+### 💡 Good to know
+
+- **Usage % appears a few minutes after you start using your AI agent** (until then, the bar shows live tokens eaten).
+  Antigravity's % comes from Antigravity's own local server, so it shows up once Antigravity is open and in use.
+- **Read-only on `~/.claude`:** Token Eater Open never modifies `~/.claude/settings.json` or any other Claude Code file.
+  There is no auto-continue in this edition.
+
 ### 🔒 Strict Privacy Mode (zero file access — Claude Code local OpenTelemetry)
 
 In the default mode Token Eater reads Claude Code's local transcripts for token counts (see [docs/PRIVACY.md](docs/PRIVACY.md)).
@@ -67,8 +74,8 @@ export OTEL_METRIC_EXPORT_INTERVAL=5000   # optional: report every 5 s instead o
 ```
 
 Only `POST /v1/metrics` with JSON is accepted (protobuf / gzip get a clear `415`; logs and traces get `404`), and only the
-`claude_code.token.usage` counts are used. In this mode the session % / weekly bars, other agents' hens, the "?" jump,
-reset tickets and auto-continue are off, because each of them needs a file under `~/.claude` or another agent's folder.
+`claude_code.token.usage` counts are used. In this mode the session % / weekly bars, other agents' hens, the "?" jump
+and reset tickets are off, because each of them needs a file under `~/.claude` or another agent's folder.
 
 ### ⚙️ Settings in `config.json`
 

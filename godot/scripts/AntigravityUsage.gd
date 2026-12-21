@@ -93,6 +93,8 @@ const PERM_CMD_PAD_SEC := 2.0        # run_command（含 BypassSandbox）超過 
 
 # ---- 額度 %（本機 Antigravity hub）
 const USAGE_POLL_SEC := 60.0     # 多久問一次
+const EARLY_POLL_SEC := 12.0     # open-source edition (v0.3.1): no % yet -> ask again this soon, for the first EARLY_POLLS rounds
+const EARLY_POLLS := 8
 const HUB_TIMEOUT_SEC := 5.0     # 一份 hub 這麼久沒回：當不通，試下一份（真的 hub 實測 0.03–0.6 秒就回）
 const HUB_MAX_TRIES := 4         # 一輪最多試幾份 hub 檔（死掉的每份要等滿 HUB_TIMEOUT_SEC；不卡畫面、只是慢）
 const HUB_SKIP_SEC := 600.0      # 沒回話的 hub 檔這麼久內不再試（檔案變了就馬上再試）
@@ -148,6 +150,10 @@ var _meta_http: HTTPRequest      # 問對話清單用的（跟額度那個分開
 var _meta_busy := false
 var _meta_next := 0.0            # 這之前不再問清單（unix 秒）
 var _said := ""                  # "live"／"none"：「問到了」「問不到」各只印一次（不每分鐘洗版）
+var async_start := AppConfig.live_game()   # open-source edition (v0.3.1): start()'s baseline on WorkerThreadPool (tests: synchronous)
+var _start_task := -1            # that task (-1 = none / adopted)
+var _base: AntigravityUsage      # the detached copy it fills (_collect_start adopts its _convs / _model)
+var _early := 0                  # quick quota rounds so far (EARLY_POLLS)
 
 
 ## <antigravity 目錄>：ANTIGRAVITY_HOME，沒有就家目錄底下的 .gemini/antigravity。
@@ -173,13 +179,13 @@ func start(ag_home: String) -> void:
 	_started = true
 	var now := Time.get_unix_time_from_system()
 	_brain_mt = _fresh_mt(FileAccess.get_modified_time(_brain), now)   # 先記再列：列的時候才多出來的對話，下一輪看得出 brain/ 變了
-	for c in _walk():
-		_add_conv(String(c.cid), String(c.path), false, now)
-	_model = _latest_model()
-	if _model == "":
-		_model = _model_of_newest()
-	_refresh()
-	print("[antigravity] 看 %s：%d 個對話、%s" % [home, _convs.size(), state])
+	if async_start:   # open-source edition (v0.3.1): hundreds of brain/ folders used to stall the main thread
+		_base = AntigravityUsage.new()
+		_base._brain = _brain
+		_start_task = WorkerThreadPool.add_task(_baseline_into.bind(_base, now), false, "AntigravityUsage.start")
+	else:
+		_baseline_into(self, now)
+		_baseline_done()
 	_http = HTTPRequest.new()
 	_http.timeout = hub_timeout
 	_http.body_size_limit = HUB_MAX_BODY
@@ -193,10 +199,48 @@ func start(ag_home: String) -> void:
 	usage_poll_now.call_deferred()   # 額度：開場就問一次（訊號接好之後）
 
 
+## Open-source edition (v0.3.1, David's dogfood: ~10 s freeze when the Antigravity hen spawned): the start-up baseline -
+## list brain/, read the tail of every recently-written transcript, find the last model - into u. Tests: on the main
+## thread (u = self). The game (async_start): on WorkerThreadPool into a detached copy nothing else touches until
+## _collect_start adopts it. _add_conv(..., false, ...) only reads files and emits nothing.
+static func _baseline_into(u: AntigravityUsage, now: float) -> void:
+	for c in u._walk():
+		u._add_conv(String(c.cid), String(c.path), false, now)
+	u._model = u._latest_model()
+	if u._model == "":
+		u._model = u._model_of_newest()
+
+
+## Baseline in place: emit the state; if the hub answered first, pick the quota group for the model now known.
+func _baseline_done() -> void:
+	_refresh()
+	print("[antigravity] 看 %s：%d 個對話、%s" % [home, _convs.size(), state])
+	if not _groups.is_empty():
+		_apply_limits(limits_for(_groups, _model))
+
+
+## Adopt the background baseline once it is done (wait = true: wait for it). true = the baseline is in place.
+func _collect_start(wait: bool) -> bool:
+	if _start_task < 0:
+		return true
+	if not wait and not WorkerThreadPool.is_task_completed(_start_task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_start_task)
+	_start_task = -1
+	_convs = _base._convs
+	_model = _base._model
+	_base.free()
+	_base = null
+	_baseline_done()
+	return true
+
+
 func _process(delta: float) -> void:
 	if not _started:
 		return
 	_usage_tick(delta)
+	if not _collect_start(false):
+		return   # baseline still loading in the background: the quota is asked meanwhile
 	_collect_scan(false)
 	_poll += delta
 	_scan += delta
@@ -218,6 +262,12 @@ func _process(delta: float) -> void:
 
 
 func _exit_tree() -> void:
+	if _start_task >= 0:   # the start-up baseline too (open-source edition)
+		WorkerThreadPool.wait_for_task_completion(_start_task)
+		_start_task = -1
+	if _base != null:
+		_base.free()
+		_base = null
 	if _scan_task >= 0:   # 背景那輪一定要等完，不留著跑
 		WorkerThreadPool.wait_for_task_completion(_scan_task)
 		_scan_task = -1
@@ -305,6 +355,7 @@ static func _fresh_mt(mt: int, now: float) -> int:
 
 ## 讀最近動過的對話的新行（測試直接叫）。
 func poll_now() -> void:
+	_collect_start(true)
 	var now := Time.get_unix_time_from_system()
 	for cid in _convs:
 		var s: Dictionary = _convs[cid]
@@ -315,6 +366,7 @@ func poll_now() -> void:
 
 ## 新開的對話、每份紀錄的修改時間（測試直接叫）。
 func scan_now() -> void:
+	_collect_start(true)
 	for c in _walk():
 		if not _convs.has(c.cid):
 			_add_conv(String(c.cid), String(c.path), true, Time.get_unix_time_from_system())
@@ -828,6 +880,9 @@ func usage_poll_now() -> void:
 	if not _started or _http == null:
 		return
 	_usage_wait = USAGE_POLL_SEC
+	if _groups.is_empty() and _early < EARLY_POLLS:   # open-source edition (v0.3.1): no % yet, ask again soon
+		_early += 1
+		_usage_wait = EARLY_POLL_SEC
 	if _asking != "":
 		return
 	_queue = hub_files(home, _hub_ok, _skipped())

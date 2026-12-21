@@ -13,7 +13,7 @@ r"""Build the Windows x64 GitHub Release zip of Token Eater (Open Source Edition
    1980-01-01) + build/release/SHA256SUMS.txt (the zip, and the exe inside it).
 
 The zip holds the exe, Run-Strict-Privacy-OTel.bat, README / LICENSE / PRIVACY / OBS guide and
-THIRD_PARTY_NOTICES.txt (Godot Engine and its components, the Fredoka font, claude-auto-retry).
+THIRD_PARTY_NOTICES.txt (Godot Engine and its components, the Fredoka font).
 Exits 1 with a message on any failure. Godot 4.7: $GODOT, else C:\Godot_v4.7.2-stable_win64.exe, else "godot".
 """
 import hashlib
@@ -239,7 +239,7 @@ def audit(exe: Path) -> int:
                 problems.append(f"unexpected file in bundle/: {path}")
             elif src.read_bytes() != blob:
                 problems.append(f"bundle/{rel} differs from {src.relative_to(ROOT).as_posix()}")
-            continue   # compared byte for byte with its repo source above (vendored text may hold example paths)
+            continue   # compared byte for byte with its repo source above (the path scan below is for exported game files)
         elif path.startswith(".godot/") or path in ENGINE_FILES:
             pass   # Godot's import / script cache of the files checked below, and the exporter's own files
         else:
@@ -283,17 +283,14 @@ def third_party_notices(exe_godot: str) -> str:
             raise ReleaseError("Godot did not write its license text")
         godot = out.read_text(encoding="utf-8")
     font = (GODOT_DIR / "assets" / "fonts" / "OFL.txt").read_text(encoding="utf-8")
-    retry = (ROOT / "third_party" / "claude-auto-retry" / "LICENSE").read_text(encoding="utf-8")
     sep = "\n" + "=" * 100 + "\n"
     return sep.join([
         "Token Eater (Open Source Edition) - third-party notices\n\n"
         "The game's own code is MIT (LICENSE); its art is covered by LICENSE too. TokenEaterOpen.exe also contains:\n"
         "  1. Godot Engine and the components compiled into it (MIT and others, below)\n"
-        "  2. Fredoka font (SIL Open Font License 1.1)\n"
-        "  3. claude-auto-retry 0.7.3 (MIT; used by the macOS build's auto-continue only)\n",
+        "  2. Fredoka font (SIL Open Font License 1.1)\n",
         "1. " + godot.strip() + "\n",
         "2. Fredoka font\n\n" + font.strip() + "\n",
-        "3. claude-auto-retry 0.7.3\n\n" + retry.strip() + "\n",
     ]).replace("\r\n", "\n")
 
 

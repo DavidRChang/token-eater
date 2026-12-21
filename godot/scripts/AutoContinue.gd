@@ -1,5 +1,8 @@
 class_name AutoContinue
 extends Node
+## Open-source edition (v0.3.1): only job 1 below (the hen naps on a usage limit and wakes at the reset). Jobs 2 and 3
+## (auto-continue) are removed: ~/.claude/settings.json is never written, ~/.claude-auto-retry is never read, Claude
+## is never reopened (_can_reopen() is always false; ClaudeSettings.gd / AutoRetryMac.gd are not in this repo).
 ## 額度用完時的母雞與「自動繼續 Claude」（2026-11-16 Daniel：雞雞能不能套用 claude-auto-retry、額度重置後自動開始）。
 ## 三件事。第 1 件人人都有；2、3 要玩家在設定頁打開「自動繼續 Claude」、在同意畫面按「允許」（AppConfig.auto_continue）：
 ##   1. 額度用完 → nap_changed(true)：Main 讓雞睡覺、上方寫重置時間（有鬧鐘圖就擺鬧鐘）；重置 → nap_changed(false)：鬧鐘響、雞醒來
@@ -55,10 +58,7 @@ func setup(c: AppConfig, cs: ClaudeStatus, data: String) -> void:
 	cfg = c
 	claude = cs
 	data_dir = data
-	if (OS.get_name() == "macOS" or OS.get_name() == "Linux") and not c.strict_privacy:   # Strict Privacy Mode: no ~/.claude-auto-retry
-		var home := OS.get_environment("HOME")
-		if home != "":
-			retry_dir = home.path_join(".claude-auto-retry").path_join("status")
+	retry_dir = ""   # open-source edition: no claude-auto-retry, ~/.claude-auto-retry is never read
 	if cfg.fake_limit_sec > 0.0:   # 假的那趟只放記憶體：不讀也不寫 auto_continue.json（不跟真的混在一起）
 		_fake_from = _now() + FAKE_DELAY_SEC
 		_fake_until = _fake_from + cfg.fake_limit_sec
@@ -239,7 +239,7 @@ func _check_episode(now: float) -> void:
 
 
 func _can_reopen() -> bool:
-	return cfg != null and cfg.auto_continue and cfg.auto_reopen and OS.get_name() == "Windows" and claude != null
+	return false   # open-source edition: auto-continue is removed; Claude is never reopened
 
 
 func _reopen_now() -> void:
