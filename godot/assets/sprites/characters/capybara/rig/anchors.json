@@ -1,0 +1,653 @@
+{
+  "unit": 64,
+  "levels": {
+    "1": {
+      "neck": [
+        31,
+        35
+      ],
+      "hat": [
+        33,
+        16.5
+      ],
+      "eye": [
+        33.95,
+        23.6
+      ],
+      "back": [
+        20,
+        40
+      ],
+      "chest": [
+        41,
+        41
+      ],
+      "hat_scale": 0.92,
+      "neck_scale": 0.8,
+      "neck_about_anchor": true,
+      "beak": [
+        50.86,
+        34.9
+      ],
+      "ellipse": [
+        37.5,
+        26,
+        14,
+        11.5
+      ],
+      "hat_upright": 1.0,
+      "hat_fit": {
+        "hat_rubber_duck": {
+          "offset": [
+            1.0,
+            3.0
+          ],
+          "scale": 0.92
+        },
+        "hat_party": {
+          "offset": [
+            -1.75,
+            6.5
+          ],
+          "scale": 0.78
+        },
+        "hat_chef": {
+          "offset": [
+            0.0,
+            5.5
+          ],
+          "scale": 0.78
+        },
+        "hat_viking": {
+          "offset": [
+            1.75,
+            6.75
+          ],
+          "scale": 0.78
+        },
+        "hat_tinfoil": {
+          "offset": [
+            0.75,
+            9.5
+          ],
+          "scale": 0.78
+        },
+        "skin_samurai": {
+          "offset": [
+            0.0,
+            15.5
+          ],
+          "scale": 0.92
+        },
+        "hat_wizard": {
+          "offset": [
+            1.25,
+            6.5
+          ],
+          "scale": 0.78
+        },
+        "hat_galaxy_brain": {
+          "offset": [
+            0.5,
+            6.75
+          ],
+          "scale": 0.78
+        },
+        "hat_silver_spikes": {
+          "offset": [
+            0.5,
+            13.25
+          ],
+          "scale": 0.92
+        },
+        "skin_gilded": {
+          "offset": [
+            -0.25,
+            5.5
+          ],
+          "scale": 0.78
+        },
+        "hat_gpu_crown": {
+          "offset": [
+            2.75,
+            5.0
+          ],
+          "scale": 0.78
+        }
+      },
+      "acc_fit": {
+        "face_glasses": {
+          "image": "face_glasses_capy.png",
+          "offset": [
+            -1.0,
+            1.0
+          ],
+          "scale": 1.0,
+          "clip_behind": 7
+        },
+        "face_shades": {
+          "image": "face_shades_capy.png",
+          "offset": [
+            -2.0,
+            1.5
+          ],
+          "scale": 1.0,
+          "clip_behind": 7
+        },
+        "face_nerd_glasses": {
+          "image": "face_nerd_glasses_capy.png",
+          "offset": [
+            -2.0,
+            1.0
+          ],
+          "scale": 1.0,
+          "clip_behind": 7
+        },
+        "face_headphones": {
+          "image": "face_headphones_capy_34.png",
+          "offset": [
+            -2.25,
+            -7.5
+          ],
+          "scale": 0.65
+        }
+      }
+    },
+    "2": {
+      "neck": [
+        34,
+        37
+      ],
+      "hat": [
+        35,
+        15.0
+      ],
+      "eye": [
+        32.85,
+        21.5
+      ],
+      "back": [
+        18,
+        40
+      ],
+      "chest": [
+        42,
+        42
+      ],
+      "neck_scale": 0.75,
+      "neck_about_anchor": true,
+      "beak": [
+        47.96,
+        35.08
+      ],
+      "ellipse": [
+        37.5,
+        27,
+        14.8,
+        13.5
+      ],
+      "hat_upright": 1.0,
+      "hat_fit": {
+        "hat_rubber_duck": {
+          "offset": [
+            3.25,
+            3.0
+          ],
+          "scale": 1.0
+        },
+        "hat_propeller": {
+          "offset": [
+            2.75,
+            7.25
+          ],
+          "scale": 1.0
+        },
+        "hat_party": {
+          "offset": [
+            -0.75,
+            7.5
+          ],
+          "scale": 0.85
+        },
+        "hat_chef": {
+          "offset": [
+            -0.75,
+            5.25
+          ],
+          "scale": 0.84
+        },
+        "hat_viking": {
+          "offset": [
+            1.0,
+            5.5
+          ],
+          "scale": 0.84
+        },
+        "hat_tinfoil": {
+          "offset": [
+            -0.75,
+            9.5
+          ],
+          "scale": 0.84
+        },
+        "skin_samurai": {
+          "offset": [
+            -2.0,
+            15.5
+          ],
+          "scale": 1.0
+        },
+        "hat_pirate": {
+          "offset": [
+            -0.5,
+            6.0
+          ],
+          "scale": 1.0
+        },
+        "hat_wizard": {
+          "offset": [
+            -0.25,
+            6.75
+          ],
+          "scale": 0.85
+        },
+        "hat_viking_king": {
+          "offset": [
+            -2.0,
+            17.5
+          ],
+          "scale": 0.85
+        },
+        "hat_galaxy_brain": {
+          "offset": [
+            0.5,
+            6.25
+          ],
+          "scale": 0.84
+        },
+        "hat_combover": {
+          "offset": [
+            -0.25,
+            14.25
+          ],
+          "scale": 1.0
+        },
+        "hat_silver_spikes": {
+          "offset": [
+            0.25,
+            13.0
+          ],
+          "scale": 1.0
+        },
+        "skin_gilded": {
+          "offset": [
+            -2.25,
+            5.75
+          ],
+          "scale": 0.84
+        },
+        "hat_gpu_crown": {
+          "offset": [
+            0.25,
+            6.25
+          ],
+          "scale": 0.84
+        }
+      },
+      "acc_fit": {
+        "face_glasses": {
+          "image": "face_glasses_capy.png",
+          "offset": [
+            -0.5,
+            1.5
+          ],
+          "scale": 1.0,
+          "clip_behind": 7
+        },
+        "face_shades": {
+          "image": "face_shades_capy.png",
+          "offset": [
+            -1.5,
+            2.0
+          ],
+          "scale": 1.0,
+          "clip_behind": 7
+        },
+        "face_nerd_glasses": {
+          "image": "face_nerd_glasses_capy.png",
+          "offset": [
+            -0.5,
+            1.0
+          ],
+          "scale": 1.0,
+          "clip_behind": 7
+        },
+        "face_headphones": {
+          "image": "face_headphones_capy_34.png",
+          "offset": [
+            -0.75,
+            -7.5
+          ],
+          "scale": 0.72
+        }
+      }
+    },
+    "3": {
+      "neck": [
+        30,
+        33
+      ],
+      "hat": [
+        30,
+        11.0
+      ],
+      "eye": [
+        30.85,
+        19.0
+      ],
+      "back": [
+        10,
+        40
+      ],
+      "chest": [
+        38,
+        38
+      ],
+      "seat_dy": 6,
+      "hat_scale": 1.1,
+      "neck_scale": 0.8,
+      "neck_about_anchor": true,
+      "beak": [
+        41.6,
+        31.46
+      ],
+      "ellipse": [
+        32,
+        22.5,
+        17.5,
+        13.5
+      ],
+      "hat_upright": 1.0,
+      "hat_fit": {
+        "hat_rubber_duck": {
+          "offset": [
+            0.0,
+            3.0
+          ],
+          "scale": 1.1
+        },
+        "hat_propeller": {
+          "offset": [
+            2.0,
+            7.0
+          ],
+          "scale": 0.94
+        },
+        "hat_party": {
+          "offset": [
+            -4.75,
+            7.0
+          ],
+          "scale": 0.92
+        },
+        "hat_chef": {
+          "offset": [
+            -4.5,
+            5.0
+          ],
+          "scale": 0.92
+        },
+        "hat_viking": {
+          "offset": [
+            -2.25,
+            6.5
+          ],
+          "scale": 0.92
+        },
+        "skin_samurai": {
+          "offset": [
+            -0.5,
+            18.0
+          ],
+          "scale": 1.1
+        },
+        "hat_pirate": {
+          "offset": [
+            -1.5,
+            5.5
+          ],
+          "scale": 1.1
+        },
+        "hat_wizard": {
+          "offset": [
+            -1.0,
+            7.25
+          ],
+          "scale": 0.92
+        },
+        "hat_viking_king": {
+          "offset": [
+            -2.5,
+            18.0
+          ],
+          "scale": 0.94
+        },
+        "hat_galaxy_brain": {
+          "offset": [
+            0.0,
+            6.25
+          ],
+          "scale": 0.92
+        },
+        "skin_gilded": {
+          "offset": [
+            -2.25,
+            6.0
+          ],
+          "scale": 0.92
+        },
+        "hat_gpu_crown": {
+          "offset": [
+            -0.5,
+            6.75
+          ],
+          "scale": 0.92
+        }
+      },
+      "acc_fit": {
+        "face_glasses": {
+          "image": "face_glasses_capy_34.png",
+          "offset": [
+            1.0,
+            0.0
+          ],
+          "scale": 0.9,
+          "tilt_deg": 4.5,
+          "clip_behind": 10
+        },
+        "face_shades": {
+          "image": "face_shades_capy_34.png",
+          "offset": [
+            1.75,
+            -0.75
+          ],
+          "scale": 0.92,
+          "tilt_deg": 5.0,
+          "clip_behind": 10
+        },
+        "face_nerd_glasses": {
+          "image": "face_nerd_glasses_capy_34.png",
+          "offset": [
+            1.75,
+            -0.75
+          ],
+          "scale": 0.92,
+          "tilt_deg": 4.5,
+          "clip_behind": 10
+        },
+        "face_headphones": {
+          "image": "face_headphones_capy_34.png",
+          "offset": [
+            -3.0,
+            -7.5
+          ],
+          "scale": 0.85
+        },
+        "neck_bow": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "tilt_deg": -18,
+          "scale": 0.8
+        }
+      }
+    },
+    "4": {
+      "neck": [
+        32,
+        31
+      ],
+      "hat": [
+        30,
+        7.0
+      ],
+      "eye": [
+        40.7,
+        14.6
+      ],
+      "back": [
+        6,
+        40
+      ],
+      "chest": [
+        40,
+        34
+      ],
+      "scale": 0.95,
+      "seat_dy": 12,
+      "face_level": 4,
+      "face_scale": 1.73,
+      "hat_scale": 1.3,
+      "face_about_anchor": true,
+      "beak": [
+        41.71,
+        23.99
+      ],
+      "ellipse": [
+        32.5,
+        17.5,
+        20,
+        13.5
+      ],
+      "hat_upright": 1.0,
+      "hat_fit": {
+        "hat_rubber_duck": {
+          "offset": [
+            2.0,
+            2.25
+          ],
+          "scale": 1.3
+        },
+        "hat_propeller": {
+          "offset": [
+            4.0,
+            5.25
+          ],
+          "scale": 1.12
+        },
+        "hat_party": {
+          "offset": [
+            0.0,
+            3.75
+          ],
+          "scale": 1.08
+        },
+        "skin_samurai": {
+          "offset": [
+            -2.45,
+            17.3
+          ],
+          "scale": 1.18
+        },
+        "hat_viking_king": {
+          "offset": [
+            -1.5,
+            18.5
+          ],
+          "scale": 1.12
+        },
+        "hat_galaxy_brain": {
+          "offset": [
+            0.75,
+            5.0
+          ],
+          "scale": 1.12
+        },
+        "hat_combover": {
+          "offset": [
+            -1.0,
+            11.5
+          ],
+          "scale": 1.3
+        }
+      },
+      "front_eye": [
+        35.1,
+        13.95
+      ],
+      "acc_fit": {
+        "face_glasses": {
+          "image": "face_glasses_capy4.png",
+          "use_front_eye": true,
+          "offset": [
+            0.5,
+            -1.25
+          ],
+          "scale": 0.96,
+          "tilt_deg": 3.5
+        },
+        "face_shades": {
+          "image": "face_shades_capy4.png",
+          "use_front_eye": true,
+          "offset": [
+            0.0,
+            -1.25
+          ],
+          "scale": 0.96,
+          "tilt_deg": -2.5
+        },
+        "face_nerd_glasses": {
+          "image": "face_nerd_glasses_capy4.png",
+          "use_front_eye": true,
+          "offset": [
+            0.5,
+            -1.25
+          ],
+          "scale": 0.96,
+          "tilt_deg": -2.5
+        },
+        "face_headphones": {
+          "image": "face_headphones_capy_34.png",
+          "use_front_eye": true,
+          "offset": [
+            -7.0,
+            -8.5
+          ],
+          "scale": 0.95,
+          "tilt_deg": 6.0
+        },
+        "neck_bow": {
+          "image": "neck_bow_front.png",
+          "offset": [
+            0.0,
+            0.5
+          ],
+          "tilt_deg": 0,
+          "scale": 0.95
+        }
+      },
+      "face_tilt": 3.3
+    }
+  }
+}

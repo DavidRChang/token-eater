@@ -1,0 +1,16 @@
+.godot/
+*.import
+*.bak
+state.json
+inventory.json
+inventory.steam.json
+pet_bonds.json
+window.json
+daily_burn.json
+auto_continue.json
+events.jsonl*
+token_samples.jsonl*
+usage_snapshot.json
+custom_pets/
+__pycache__/
+*.pyc

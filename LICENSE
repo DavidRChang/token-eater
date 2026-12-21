@@ -1,0 +1,30 @@
+MIT License (Source Code)
+
+Copyright (c) 2026 Chang Brothers Games (DC Bros Studio)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the source code files in this repository ("Software"), to deal in the
+Software without restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+ART & ASSET LICENSE NOTICE:
+The MIT License above applies to all source code (.gd, .tscn, .py, .json).
+Original character sprites, animations, accessories, and audio assets under
+`godot/assets/` remain Copyright (c) 2026 Chang Brothers Games (All Rights
+Reserved) and may be used freely to run, build, and mod Token Eater for
+personal use, but may not be repackaged or resold commercially as standalone
+assets or competing products without permission.

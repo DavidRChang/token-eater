@@ -1,0 +1,70 @@
+{
+  "//": "所有數值可在執行中修改，存檔後 2 秒內熱重載生效（DESIGN v1.3）。蛋：遊戲開著每 egg.interval_min 分鐘一顆；窩裡有沒開殼的蛋就暫停計時（無每日上限）。肥度：每 counter.tokens_per_count 個 token 計數 +1、滿 deflate_counts 消風歸零；肥度分界以 deflate_counts 的比例表達。",
+
+  "poll_interval_sec": 2.0,
+  "rescan_interval_sec": 30.0,
+
+  "token_weights": {
+    "//": "只在 counter.weighted = true 或統計（lifetime_tokens）時使用",
+    "input_tokens": 1.0,
+    "output_tokens": 1.0,
+    "cache_creation_input_tokens": 1.0,
+    "cache_read_input_tokens": 0.1
+  },
+
+  "egg": {
+    "interval_min": 60
+  },
+
+  "counter": {
+    "//": "tokens_per_count：每幾個 token 計數 +1（雞吃一口、頭上 +1）；deflate_counts：計數滿幾格消風歸零；weighted：計數用加權 token（false = 原始 token，與 ccusage 一致）；deflate_sec：消風演出秒數",
+    "tokens_per_count": 10000,
+    "deflate_counts": 1000,
+    "weighted": false,
+    "deflate_sec": 1.2
+  },
+
+  "hen": {
+    "//": "口一口一口吃，每口 eat_base_sec；佇列裡不管有幾口，都要在 burst_drain_sec 內吃完（每咬一口重算：間隔 = min(eat_base_sec, burst_drain_sec / 佇列長度)）。eat_style：bounce（預設，硬幣從左邊＝螢幕中央那側飛來、地上彈一下、進嘴）/ peck_coin（獎品動畫：丟腳邊啄食，M2 由收藏庫裝備）/ classic（只播 hen_eat_6）",
+    "eat_base_sec": 1.0,
+    "burst_drain_sec": 5.0,
+    "eat_style": "bounce"
+  },
+
+  "fatness_levels": [
+    { "name": "小雞般", "min_ratio": 0.0 },
+    { "name": "圓潤",   "min_ratio": 0.25 },
+    { "name": "富態",   "min_ratio": 0.5 },
+    { "name": "超級肥", "min_ratio": 0.8 }
+  ],
+
+  "juice": {
+    "//": "演出手感（godot/scripts/Juice.gd，改了要重開遊戲）：每個時刻選一組 off（改版前的樣子）/ A（輕）/ B（中）/ C（大）/ D（5 秒以上的大演出：進化、放掉的氣球、變身）。2026-10-16 David 挑了血條 B、其他 C；2026-10-17 第二輪變胖／消風／換裝／獎品都挑 D，第三輪換裝挑 F（光柱）。usage_bar = 底欄 session % 血條；level_up = 變胖一級；deflate = session 重置消風；equip = 戴上配件；prize = 拿到新獎品（off = 改版前那張卡、飛進 ≡；D = 卡片翻面揭曉，越稀有越盛大）",
+    "usage_bar": "B",
+    "level_up": "D",
+    "deflate": "D",
+    "equip": "F",
+    "prize": "D"
+  },
+
+  "session_usage": {
+    "//": "實驗（改了要重開遊戲）：enabled = true 時底欄數字改顯示 Claude 官方 session（5 小時）使用 %、雞的肥度改看這個 %（分界沿用 fatness_levels 的 min_ratio）、蛋倒數氣泡多一排 session 重置倒數。來源是未公開的 /api/oauth/usage 端點（讀 ~/.claude/.credentials.json 的 token，macOS 沒這個檔就讀鑰匙圈、第一次會跳授權視窗；只讀不寫），每 poll_sec 秒問一次；讀不到就維持原本的計數與肥度",
+    "enabled": true,
+    "poll_sec": 60
+  },
+
+  "mac_fullscreen": {
+    "//": "macOS（改了要重開遊戲）：accessory = true 時遊戲是配件 app——Dock 沒圖示、Cmd+Tab 找不到，但雞蓋得上別的 app 的全螢幕（例如全螢幕 VS Code）；false = 一般 app，全螢幕時看不到雞。要先編 native/mac_spaces（python3 tools/build_mac_spaces.py），沒編就這個開關沒作用",
+    "accessory": true
+  },
+
+  "sessions": {
+    "active_window_sec": 60
+  },
+
+  "events": {
+    "//": "rotate_bytes：events.jsonl / token_samples.jsonl 於 start 時超過即輪替為 .1；heartbeat_sec：多久沒任何事件就發一筆 heartbeat（前端超過約 3 倍沒收到視同後端已停）",
+    "rotate_bytes": 1048576,
+    "heartbeat_sec": 30
+  }
+}

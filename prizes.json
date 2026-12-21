@@ -1,0 +1,1362 @@
+{
+  "//": "M2 獎品目錄 v0（DESIGN §11）。rarities.weight 為稀有度權重（相對值）；items 依目錄順序顯示在收藏庫。color / tint / shape 是程式畫的 placeholder 視覺，美術定案後換圖。2026-09-18 起沒有 material 類型：每件物品都屬於 寵物(skin)／吃法(eat_anim)／窩(nest_deco)／帽・臉・頸(hat・face・neck) 其中一類。type：eat_anim（吃法，eat_style + 可選 coins_per_bite）/ skin（皮膚，tint 疊在雞上、glow 閃金光；2026-09-24 起可帶一件招牌配件：image + slot（hat／face／neck），位置欄位同配件，該 slot 沒裝配件時才畫、裝了配件就配件優先）/ nest_deco（窩飾，image = accessories/ 下的檔名，底邊中心貼在窩左前緣 Main.NEST_DECO_ANCHOR，offset [dx, dy] 格、scale 可省；沒圖就不畫）/ hat・face・neck（切件骨架的配件，掛在頭骨頂・眼睛・胸口；image = godot/assets/sprites/accessories/ 下的檔名，缺圖就用 color 畫剪影。位置欄位都可省、單位是 64 格制的格、座標以雞面向右為準：offset [dx, dy] 從錨點再移、tilt_deg 繞錨點轉（負 = 往尾巴倒）、scale 執行期縮放、clip_behind 只有 face：離眼睛往後腦幾格之後的部分（鏡腳）由頭的輪廓裁掉，像繞到頭後面；by_level = 某一級個別覆寫以上任何一項或換 image——Lv1–3 的頭是側面、Lv4 是 3/4 面而且頭比較小）。2026-09-23 起蛋與合成只擲 image 檔存在的物品（沒圖的級跳過、合不到沒圖的級），沒圖的物品留在目錄等美術。2026-10-09 加 character（粉絲畫的角色包：dir = assets/sprites/characters/ 下的資料夾，由 tools/fan_template.py → fan_scan.py → fan_pack.py 做出來；image = 獎品卡縮圖、放 accessories/；credit = 畫的人。換上就整組骨架＋蛋換掉，跟 skin 互斥、帽臉頸配件照掛；包不齊（沒 rig/anchors.json）就不擲）。2026-11-17 加 icon（可省）：收藏格、合成格改放這張（accessories/ 下的檔名），image 單獨放看不出是什麼時用（雷射眼的眼盤、皮夾克的後片）；有沒有圖照舊看 image。改完重開遊戲生效。",
+  "rarities": {
+    "//": "2026-11-12 Daniel P0 / David：照 Bongo Cat 商店頁的前四級 90 / 9.5 / 0.49 / 0.01（%），原本 70 / 22 / 7 / 1。改了這裡要一起改 Steam 商店頁（Steam/store_copy.md 英中兩段）",
+    "common": {
+      "name": "普通",
+      "weight": 90,
+      "color": "#b8b8b8",
+      "steam_def": 11
+    },
+    "rare": {
+      "name": "稀有",
+      "weight": 9.5,
+      "color": "#4aa3ff",
+      "steam_def": 12
+    },
+    "legendary": {
+      "name": "傳說",
+      "weight": 0.49,
+      "color": "#c060ff",
+      "steam_def": 13
+    },
+    "mythic": {
+      "name": "神話",
+      "weight": 0.01,
+      "color": "#ffb000",
+      "steam_def": 14
+    }
+  },
+  "steam": {
+    "//": "Steam Inventory Service 的 itemdef 編號（DESIGN §07）：playtime_def = 遊戲開著每 egg.interval_min（60）分鐘掉一次的 playtimegenerator，rarities.*.steam_def = 每個稀有度的 generator（合成的 exchange 配方也掛在這），items[].steam_def = 每件物品（1000 起、照目錄順序給，給了就永遠不改、刪掉的物品號碼也不重用）。改了這些要重跑 tools/steam_itemdefs.py、上傳 Steam/itemdefs.json",
+    "app_id": 5574930,
+    "playtime_def": 1
+  },
+  "craft": {
+    "//": "玩家挑 cost 件同稀有度的物品，合成 1 件高一級稀有度的隨機物品（最高級不能再合）",
+    "cost": 10
+  },
+  "items": [
+    {
+      "id": "feather_white",
+      "steam_def": 1000,
+      "name": "白羽毛",
+      "rarity": "common",
+      "type": "skin",
+      "color": "#f4f4f4",
+      "tint": "#ffffff"
+    },
+    {
+      "id": "shell_shard",
+      "steam_def": 1001,
+      "name": "蛋殼碎片",
+      "rarity": "common",
+      "type": "eat_anim",
+      "color": "#ffe9a8",
+      "eat_style": "bounce"
+    },
+    {
+      "id": "hat_rubber_duck",
+      "steam_def": 1002,
+      "name": "橡皮鴨",
+      "rarity": "common",
+      "type": "hat",
+      "color": "#ffd83d",
+      "image": "hat_rubber_duck.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_rubber_duck_1.png",
+          "offset": [
+            2.5,
+            -5.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "hat_rubber_duck_2.png",
+          "offset": [
+            3.25,
+            -5.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "hat_rubber_duck_3.png",
+          "offset": [
+            0.0,
+            -4.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_rubber_duck_4.png",
+          "offset": [
+            2.0,
+            -4.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "hat_propeller",
+      "steam_def": 1003,
+      "name": "螺旋槳小帽",
+      "rarity": "common",
+      "type": "hat",
+      "color": "#4fa3e0",
+      "image": "hat_propeller.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_propeller_1.png",
+          "offset": [
+            3.5,
+            8.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -11.0
+        },
+        "2": {
+          "image": "hat_propeller_2.png",
+          "offset": [
+            4.0,
+            7.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -3.0
+        },
+        "3": {
+          "image": "hat_propeller_3.png",
+          "offset": [
+            0.5,
+            7.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -6.5
+        },
+        "4": {
+          "image": "hat_propeller_4.png",
+          "offset": [
+            4.75,
+            5.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "face_nerd_glasses",
+      "steam_def": 1004,
+      "name": "書呆眼鏡",
+      "rarity": "common",
+      "type": "face",
+      "color": "#1e1c22",
+      "image": "face_nerd_glasses.png",
+      "clip_behind": 7,
+      "by_level": {
+        "2": {
+          "image": "face_nerd_glasses_2.png",
+          "offset": [
+            -0.5,
+            1.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "face_nerd_glasses_4.png",
+          "clip_behind": 13,
+          "offset": [
+            -4.5,
+            0.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "1": {
+          "image": "face_nerd_glasses_1.png",
+          "offset": [
+            -2.0,
+            1.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "face_nerd_glasses_3.png",
+          "offset": [
+            -4.0,
+            0.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      },
+      "front_facing": {
+        "image": "face_nerd_glasses_front.png",
+        "offset": [
+          0,
+          0
+        ],
+        "tilt_deg": 0,
+        "scale": 1,
+        "clip_behind": 0,
+        "front_image": "",
+        "behind_head": false
+      }
+    },
+    {
+      "id": "eat_peck_coin",
+      "steam_def": 1005,
+      "name": "啄食硬幣",
+      "rarity": "rare",
+      "type": "eat_anim",
+      "color": "#ffd24a",
+      "eat_style": "peck_coin"
+    },
+    {
+      "id": "hat_party",
+      "steam_def": 1006,
+      "name": "派對帽",
+      "rarity": "rare",
+      "type": "hat",
+      "color": "#ff6fa8",
+      "image": "hat_party.png",
+      "tilt_deg": -18,
+      "offset": [
+        1,
+        4
+      ],
+      "by_level": {
+        "4": {
+          "image": "hat_party_4.png",
+          "offset": [
+            0.0,
+            3.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -21.0
+        },
+        "1": {
+          "image": "hat_party_1.png",
+          "offset": [
+            -1.75,
+            8.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -30.0
+        },
+        "2": {
+          "image": "hat_party_2.png",
+          "offset": [
+            0.0,
+            7.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -23.0
+        },
+        "3": {
+          "image": "hat_party_3.png",
+          "offset": [
+            -4.75,
+            7.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -28.0
+        }
+      }
+    },
+    {
+      "id": "face_shades",
+      "steam_def": 1007,
+      "name": "墨鏡",
+      "rarity": "rare",
+      "type": "face",
+      "color": "#303038",
+      "image": "face_shades.png",
+      "clip_behind": 7,
+      "by_level": {
+        "2": {
+          "image": "face_shades_2.png",
+          "offset": [
+            -1.5,
+            2.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "face_shades_4.png",
+          "clip_behind": 13,
+          "offset": [
+            -6.5,
+            0.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "1": {
+          "image": "face_shades_1.png",
+          "offset": [
+            -2.0,
+            1.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "face_shades_3.png",
+          "offset": [
+            -4.0,
+            1.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      },
+      "front_facing": {
+        "image": "face_shades_front.png",
+        "offset": [
+          0,
+          0
+        ],
+        "tilt_deg": 0,
+        "scale": 1,
+        "clip_behind": 0,
+        "front_image": "",
+        "behind_head": false
+      }
+    },
+    {
+      "id": "neck_bow",
+      "steam_def": 1008,
+      "name": "領結",
+      "rarity": "rare",
+      "type": "neck",
+      "color": "#ff4060",
+      "image": "neck_bow.png",
+      "tilt_deg": -8,
+      "offset": [
+        0,
+        2.5
+      ],
+      "by_level": {
+        "3": {
+          "tilt_deg": -18
+        },
+        "4": {
+          "tilt_deg": -18
+        }
+      },
+      "front_facing": {
+        "image": "neck_bow_front.png",
+        "offset": [
+          0,
+          0
+        ],
+        "tilt_deg": 0,
+        "scale": 1,
+        "clip_behind": 0,
+        "front_image": "",
+        "behind_head": false
+      }
+    },
+    {
+      "id": "hat_chef",
+      "steam_def": 1009,
+      "name": "廚師帽",
+      "rarity": "rare",
+      "type": "hat",
+      "color": "#f6f2ea",
+      "image": "hat_chef.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_chef_1.png",
+          "offset": [
+            0.0,
+            7.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -5.5
+        },
+        "2": {
+          "image": "hat_chef_2.png",
+          "offset": [
+            0.0,
+            7.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -6.0
+        },
+        "3": {
+          "image": "hat_chef_3.png",
+          "offset": [
+            -4.5,
+            9.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -9.0
+        },
+        "4": {
+          "image": "hat_chef_4.png",
+          "offset": [
+            0.5,
+            4.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -2.0
+        }
+      }
+    },
+    {
+      "id": "hat_viking",
+      "steam_def": 1010,
+      "name": "維京盔",
+      "rarity": "rare",
+      "type": "hat",
+      "color": "#7a818f",
+      "image": "hat_viking.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_viking_1.png",
+          "offset": [
+            1.75,
+            9.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "hat_viking_2.png",
+          "offset": [
+            1.0,
+            7.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "hat_viking_3.png",
+          "offset": [
+            -2.25,
+            8.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_viking_4.png",
+          "offset": [
+            0.0,
+            4.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -3.0
+        }
+      }
+    },
+    {
+      "id": "hat_tinfoil",
+      "steam_def": 1011,
+      "name": "錫箔帽",
+      "rarity": "rare",
+      "type": "hat",
+      "color": "#d7dce3",
+      "image": "hat_tinfoil.png",
+      "tilt_deg": -18,
+      "offset": [
+        1,
+        4
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_tinfoil_1.png",
+          "offset": [
+            2.75,
+            13.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -14.5
+        },
+        "2": {
+          "image": "hat_tinfoil_2.png",
+          "offset": [
+            2.0,
+            13.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -15.0
+        },
+        "3": {
+          "image": "hat_tinfoil_3.png",
+          "offset": [
+            -1.0,
+            11.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -8.5
+        },
+        "4": {
+          "image": "hat_tinfoil_4.png",
+          "offset": [
+            1.5,
+            5.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -3.0
+        }
+      }
+    },
+    {
+      "id": "neck_gold_chain",
+      "steam_def": 1012,
+      "name": "大金鏈",
+      "rarity": "rare",
+      "type": "neck",
+      "color": "#e8b84a",
+      "image": "neck_gold_chain.png",
+      "offset": [
+        0,
+        -3
+      ],
+      "by_level": {
+        "3": {
+          "image": "neck_gold_chain_3.png",
+          "front_image": "neck_gold_chain_3_front.png",
+          "behind_head": true,
+          "offset": [
+            -12.5,
+            1.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "neck_gold_chain_4.png",
+          "front_image": "neck_gold_chain_4_front.png",
+          "behind_head": true,
+          "offset": [
+            -7.0,
+            2.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "1": {
+          "image": "neck_gold_chain_1.png",
+          "front_image": "neck_gold_chain_1_front.png",
+          "behind_head": true,
+          "offset": [
+            -10.0,
+            3.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "neck_gold_chain_2.png",
+          "front_image": "neck_gold_chain_2_front.png",
+          "behind_head": true,
+          "offset": [
+            -13.5,
+            -1.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      },
+      "front_facing": {
+        "image": "neck_gold_chain_front.png",
+        "offset": [
+          0,
+          0
+        ],
+        "tilt_deg": 0,
+        "scale": 1,
+        "clip_behind": 0,
+        "front_image": "",
+        "behind_head": false
+      }
+    },
+    {
+      "id": "face_glasses",
+      "steam_def": 1013,
+      "name": "黑框眼鏡",
+      "rarity": "rare",
+      "type": "face",
+      "color": "#1e1c22",
+      "image": "face_glasses_1.png",
+      "clip_behind": 7,
+      "by_level": {
+        "4": {
+          "image": "face_glasses_4.png",
+          "clip_behind": 13,
+          "offset": [
+            -4.5,
+            0.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "1": {
+          "image": "face_glasses_1.png",
+          "offset": [
+            -1.0,
+            1.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "face_glasses_2.png",
+          "offset": [
+            -0.5,
+            1.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "face_glasses_3.png",
+          "offset": [
+            -4.5,
+            0.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      },
+      "front_facing": {
+        "image": "face_glasses_front.png",
+        "offset": [
+          0,
+          0
+        ],
+        "tilt_deg": 0,
+        "scale": 1,
+        "clip_behind": 0,
+        "front_image": "",
+        "behind_head": false
+      }
+    },
+    {
+      "id": "face_headphones",
+      "steam_def": 1014,
+      "name": "耳罩耳機",
+      "rarity": "rare",
+      "type": "face",
+      "color": "#2a2a32",
+      "image": "face_headphones.png",
+      "offset": [
+        -5,
+        1
+      ],
+      "by_level": {
+        "2": {
+          "image": "face_headphones_2.png",
+          "offset": [
+            -7.0,
+            -3.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "face_headphones_4.png",
+          "offset": [
+            -12.25,
+            -3.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "1": {
+          "image": "face_headphones_1.png",
+          "offset": [
+            -7.5,
+            -3.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "face_headphones_3.png",
+          "offset": [
+            -10.75,
+            -3.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "skin_samurai",
+      "steam_def": 1015,
+      "name": "武士雞",
+      "rarity": "legendary",
+      "type": "hat",
+      "color": "#ff8080",
+      "image": "skin_samurai_kabuto.png",
+      "tilt_deg": -8,
+      "lean_deg": 8,
+      "offset": [
+        0,
+        18
+      ],
+      "front_facing": {
+        "image": "skin_samurai_kabuto_front.png",
+        "offset": [
+          0,
+          14
+        ]
+      },
+      "by_level": {
+        "3": {
+          "offset": [
+            -3,
+            18
+          ]
+        },
+        "4": {
+          "scale": 0.75,
+          "offset": [
+            -1,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "id": "char_capybara",
+      "steam_def": 1034,
+      "name": "水豚",
+      "rarity": "common",
+      "type": "character",
+      "color": "#d79963",
+      "dir": "capybara",
+      "image": "char_capybara.png",
+      "demo": true,
+      "incompatible_accessories": [
+        "neck_gold_chain",
+        "neck_leather_jacket"
+      ]
+    },
+    {
+      "id": "char_dragon",
+      "steam_def": 1035,
+      "name": "小飛龍",
+      "rarity": "common",
+      "type": "character",
+      "color": "#58baa0",
+      "dir": "dragon",
+      "image": "char_dragon.png",
+      "demo": true,
+      "incompatible_accessories": [
+        "neck_gold_chain",
+        "neck_leather_jacket"
+      ]
+    },
+    {
+      "id": "char_corgi",
+      "steam_def": 1038,
+      "name": "柯基",
+      "rarity": "common",
+      "type": "character",
+      "color": "#e8963e",
+      "dir": "corgi",
+      "image": "char_corgi.png",
+      "demo": true,
+      "incompatible_accessories": [
+        "face_headphones",
+        "neck_gold_chain",
+        "neck_leather_jacket"
+      ]
+    },
+    {
+      "id": "hat_pirate",
+      "steam_def": 1017,
+      "name": "海盜船長帽",
+      "rarity": "legendary",
+      "type": "hat",
+      "color": "#2a2730",
+      "image": "hat_pirate.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_pirate_1.png",
+          "offset": [
+            1.25,
+            5.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "hat_pirate_2.png",
+          "offset": [
+            0.5,
+            6.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "hat_pirate_3.png",
+          "offset": [
+            -2.5,
+            5.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_pirate_4.png",
+          "offset": [
+            -0.75,
+            3.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "hat_wizard",
+      "steam_def": 1018,
+      "name": "巫師帽",
+      "rarity": "legendary",
+      "type": "hat",
+      "color": "#5b3a9e",
+      "image": "hat_wizard.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_wizard_1.png",
+          "offset": [
+            1.25,
+            8.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -7.5
+        },
+        "2": {
+          "image": "hat_wizard_2.png",
+          "offset": [
+            1.75,
+            8.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -7.5
+        },
+        "3": {
+          "image": "hat_wizard_3.png",
+          "offset": [
+            -1.0,
+            9.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -7.5
+        },
+        "4": {
+          "image": "hat_wizard_4.png",
+          "offset": [
+            2.25,
+            5.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "hat_viking_king",
+      "steam_def": 1019,
+      "name": "維京王",
+      "rarity": "legendary",
+      "type": "hat",
+      "color": "#e8b84a",
+      "image": "hat_viking_king.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_viking_king_1.png",
+          "offset": [
+            -1.25,
+            18.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "hat_viking_king_2.png",
+          "offset": [
+            -0.5,
+            20.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "hat_viking_king_3.png",
+          "offset": [
+            -2.5,
+            20.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_viking_king_4.png",
+          "offset": [
+            -1.5,
+            16.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "hat_galaxy_brain",
+      "steam_def": 1020,
+      "name": "銀河大腦",
+      "rarity": "legendary",
+      "type": "hat",
+      "color": "#3b2a7a",
+      "image": "hat_galaxy_brain.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_galaxy_brain_1.png",
+          "offset": [
+            0.5,
+            8.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": 7.0
+        },
+        "2": {
+          "image": "hat_galaxy_brain_2.png",
+          "offset": [
+            1.25,
+            8.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "hat_galaxy_brain_3.png",
+          "offset": [
+            0.0,
+            8.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_galaxy_brain_4.png",
+          "offset": [
+            2.75,
+            5.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": 11.5
+        }
+      }
+    },
+    {
+      "id": "hat_combover",
+      "steam_def": 1021,
+      "name": "金色瀏海",
+      "rarity": "legendary",
+      "type": "hat",
+      "color": "#f2d27a",
+      "image": "hat_combover.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_combover_1.png",
+          "offset": [
+            1.0,
+            14.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "hat_combover_2.png",
+          "offset": [
+            1.75,
+            14.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "hat_combover_3.png",
+          "offset": [
+            -2.5,
+            14.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_combover_4.png",
+          "offset": [
+            1.0,
+            11.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "hat_silver_spikes",
+      "steam_def": 1022,
+      "name": "銀灰短髮",
+      "rarity": "rare",
+      "type": "hat",
+      "color": "#b9bec6",
+      "image": "hat_silver_spikes.png",
+      "offset": [
+        0,
+        8
+      ],
+      "front_facing": {
+        "image": "hat_silver_spikes_front.png",
+        "offset": [
+          0,
+          8
+        ]
+      },
+      "by_level": {
+        "1": {
+          "image": "hat_silver_spikes_1.png",
+          "offset": [
+            2.5,
+            13.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "hat_silver_spikes_2.png",
+          "offset": [
+            2.25,
+            15.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": 2.0
+        },
+        "3": {
+          "image": "hat_silver_spikes_3.png",
+          "offset": [
+            -1.0,
+            13.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "hat_silver_spikes_4.png",
+          "offset": [
+            1.5,
+            6.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": 11.5
+        }
+      }
+    },
+    {
+      "id": "neck_leather_jacket",
+      "steam_def": 1023,
+      "name": "皮夾克",
+      "rarity": "legendary",
+      "type": "neck",
+      "color": "#1e1c22",
+      "image": "neck_leather_jacket_2.png",
+      "icon": "neck_leather_jacket_2_front.png",
+      "behind_head": true,
+      "by_level": {
+        "1": {
+          "image": "neck_leather_jacket_1.png",
+          "front_image": "neck_leather_jacket_1_front.png",
+          "offset": [
+            -13.5,
+            3.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "2": {
+          "image": "neck_leather_jacket_2.png",
+          "front_image": "neck_leather_jacket_2_front.png",
+          "offset": [
+            -17.0,
+            -2.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "3": {
+          "image": "neck_leather_jacket_3.png",
+          "front_image": "neck_leather_jacket_3_front.png",
+          "offset": [
+            -15.0,
+            1.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        },
+        "4": {
+          "image": "neck_leather_jacket_4.png",
+          "front_image": "neck_leather_jacket_4_front.png",
+          "offset": [
+            -11.5,
+            2.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1
+        }
+      }
+    },
+    {
+      "id": "face_laser_eyes",
+      "steam_def": 1024,
+      "name": "雷射眼",
+      "rarity": "legendary",
+      "type": "face",
+      "color": "#ff2a2a",
+      "image": "face_laser_eyes_idle.png",
+      "icon": "face_laser_eyes_icon.png",
+      "by_level": {
+        "2": {
+          "image": "face_laser_eyes_idle_2.png",
+          "offset": [
+            15.0,
+            1.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "flash_image": "face_laser_eyes_2.png"
+        },
+        "4": {
+          "image": "face_laser_eyes_idle_4.png",
+          "offset": [
+            4.25,
+            0.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "flash_image": "face_laser_eyes_4.png"
+        },
+        "1": {
+          "image": "face_laser_eyes_idle_1.png",
+          "offset": [
+            14.5,
+            1.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "flash_image": "face_laser_eyes_1.png"
+        },
+        "3": {
+          "image": "face_laser_eyes_idle_3.png",
+          "offset": [
+            12.0,
+            0.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "flash_image": "face_laser_eyes_3.png"
+        }
+      },
+      "flash_image": "face_laser_eyes.png",
+      "flash_sec": 0.1
+    },
+    {
+      "id": "eat_coin_rain",
+      "steam_def": 1025,
+      "name": "金幣雨",
+      "rarity": "legendary",
+      "type": "eat_anim",
+      "color": "#ffc000",
+      "eat_style": "bounce",
+      "coins_per_bite": 3
+    },
+    {
+      "id": "skin_gilded",
+      "steam_def": 1026,
+      "name": "鎏金母雞",
+      "rarity": "mythic",
+      "type": "hat",
+      "color": "#ffd040",
+      "image": "skin_gilded_crown.png",
+      "tilt_deg": -8,
+      "offset": [
+        0,
+        10
+      ],
+      "by_level": {
+        "4": {
+          "image": "skin_gilded_4.png",
+          "offset": [
+            1.0,
+            5.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -3.5
+        },
+        "1": {
+          "image": "skin_gilded_1.png",
+          "offset": [
+            -0.25,
+            9.25
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -14.5
+        },
+        "2": {
+          "image": "skin_gilded_2.png",
+          "offset": [
+            -0.5,
+            5.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -17.0
+        },
+        "3": {
+          "image": "skin_gilded_3.png",
+          "offset": [
+            -2.25,
+            8.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -7.0
+        }
+      }
+    },
+    {
+      "id": "hat_gpu_crown",
+      "steam_def": 1027,
+      "name": "顯卡王冠",
+      "rarity": "mythic",
+      "type": "hat",
+      "color": "#2e7d4f",
+      "image": "hat_gpu_crown.png",
+      "offset": [
+        0,
+        8
+      ],
+      "by_level": {
+        "1": {
+          "image": "hat_gpu_crown_1.png",
+          "offset": [
+            2.75,
+            8.75
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -12.0
+        },
+        "2": {
+          "image": "hat_gpu_crown_2.png",
+          "offset": [
+            2.25,
+            8.0
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -11.0
+        },
+        "3": {
+          "image": "hat_gpu_crown_3.png",
+          "offset": [
+            -0.5,
+            8.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -11.0
+        },
+        "4": {
+          "image": "hat_gpu_crown_4.png",
+          "offset": [
+            2.0,
+            4.5
+          ],
+          "tilt_deg": 0,
+          "scale": 1,
+          "lean_deg": -6.0
+        }
+      }
+    }
+  ]
+}

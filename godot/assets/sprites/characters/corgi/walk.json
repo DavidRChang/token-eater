@@ -1,0 +1,22 @@
+{
+  "cell": 256,
+  "stand_frame": 1,
+  "walk": {
+    "1": {
+      "frames": 4,
+      "scale": 0.9109
+    },
+    "2": {
+      "frames": 4,
+      "scale": 0.8397
+    },
+    "3": {
+      "frames": 4,
+      "scale": 0.8985
+    },
+    "4": {
+      "frames": 4,
+      "scale": 0.8813
+    }
+  }
+}
