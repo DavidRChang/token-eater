@@ -90,6 +90,16 @@ godot --headless --path godot --export-release "Windows Desktop"
 The presets use the stock Godot 4.7 export templates (no PCK encryption) and write to `build/oss/`. Exported builds keep
 their saves in their own **`Token Eater Open`** user-data folder, so they never touch the Steam edition's saves.
 
+**GitHub Release (Windows x64):**
+
+```bash
+python tools/build_release.py         # version from godot/project.godot -> build/release/TokenEater-v<version>-win64.zip
+```
+
+It rebuilds `godot/bundle/`, exports, audits the exe's embedded PCK (only files from this repo, no tests), and packs
+the exe with `Run-Strict-Privacy-OTel.bat`, the docs and `THIRD_PARTY_NOTICES.txt` into a zip with fixed timestamps,
+plus `build/release/SHA256SUMS.txt`.
+
 ---
 
 ## 🧪 Running Tests

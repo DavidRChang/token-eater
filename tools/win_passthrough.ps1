@@ -1,4 +1,4 @@
-# 由 Godot（WinPassthrough.gd）以 OS.execute_with_pipe 啟動的常駐小幫手：
+﻿# 由 Godot（WinPassthrough.gd）以 OS.execute_with_pipe 啟動的常駐小幫手：
 # 從 stdin 逐行讀 "1"/"0"，替指定 HWND 加上／拿掉 WS_EX_TRANSPARENT（整窗滑鼠穿透到底下任何 app）。
 # "set <hwnd> 1|0"（2026-12-17）：同上，改指名的那個視窗——整個遊戲只開一個小幫手，主視窗跟每隻 CoopHen 都走這行。
 # "top"：把視窗拉到所有置頂視窗的最上面、不搶焦點（SetWindowPos HWND_TOPMOST + SWP_NOACTIVATE，只改 z 順序；合成時母雞要蓋過收藏頁，
