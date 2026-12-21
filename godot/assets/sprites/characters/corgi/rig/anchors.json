@@ -145,11 +145,14 @@
       },
       "acc_fit": {
         "neck_bow": {
+          "image": "neck_bow_front.png",
           "offset": [
-            -2.5,
-            -2.0
+            -0.542,
+            -4.743
           ],
-          "scale": 1.0
+          "scale": 0.5741,
+          "tilt_deg": -7.0,
+          "behind_head": false
         },
         "face_nerd_glasses": {
           "offset": [
@@ -364,11 +367,14 @@
       ],
       "acc_fit": {
         "neck_bow": {
+          "image": "neck_bow_front.png",
           "offset": [
-            -2.8,
-            -5.5
+            -1.88,
+            -3.47
           ],
-          "scale": 1.0
+          "scale": 0.5741,
+          "tilt_deg": -8.0,
+          "behind_head": false
         },
         "neck_gold_chain": {
           "offset": [
@@ -597,11 +603,14 @@
       },
       "acc_fit": {
         "neck_bow": {
+          "image": "neck_bow_front.png",
           "offset": [
-            -5.5,
-            -5.6
+            -4.954,
+            -3.933
           ],
-          "scale": 1.0
+          "scale": 0.5741,
+          "tilt_deg": -9.0,
+          "behind_head": false
         },
         "neck_leather_jacket": {
           "offset": [
@@ -831,11 +840,14 @@
       ],
       "acc_fit": {
         "neck_bow": {
+          "image": "neck_bow_front.png",
           "offset": [
-            -10.8,
-            -6.4
+            -7.931,
+            -6.215
           ],
-          "scale": 1.0
+          "scale": 0.5741,
+          "tilt_deg": -7.0,
+          "behind_head": false
         },
         "neck_gold_chain": {
           "offset": [

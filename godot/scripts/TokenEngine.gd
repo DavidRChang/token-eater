@@ -32,6 +32,7 @@ signal craft_failed(reason: String)             # 合成沒成（規則不合 "r
 signal drop_status(status: String)              # Steam 模式的蛋："" 照常 / "due" 時間到了、在等 Steam / "offline" 沒連上 Steam
 signal inventory_changed                        # Steam 同步改了收藏（新的 NEW、沒了的被卸下）：Main 重畫收藏頁、紅點、裝備
 signal egg_revoked                              # 窩裡那顆不算了（Steam 收藏庫裡沒有那件）：Main 收掉蛋
+signal otel_error(msg: String)                   # Strict Privacy Mode: the local OTel port could not be opened (Main shows it)
 
 const SCHEMA := EventTailer.SCHEMA   # §10 契約版本只在讀端定義一次
 const DailyBurn := preload("res://scripts/DailyBurn.gd")   # 今天吃掉多少 token（分享胖胖卡，2026-12-04）
@@ -44,9 +45,10 @@ const SYNC_MIN_GAP_SEC := 60.0        # 開收藏頁時的同步最多一分鐘�
 var cfg: GameConfig
 var state: GameState
 var watcher: UsageWatcher
-var otel: OtelReceiver = null
-var strict_privacy: bool = false   # true = Local OTel only, never open ~/.claude/projects/
-var otel_port: int = 4318
+var otel: OtelReceiver = null   # Strict Privacy Mode only: local OTLP/HTTP JSON listener on 127.0.0.1 (OtelReceiver.gd)
+var strict_privacy := false     # Main sets it before start(): tokens come from OTel only, nothing under ~/.claude is read
+var otel_port := 4318           # Main sets it before start() (AppConfig.otel_port, 1024..65535)
+var _otel_seen := {}            # Strict Privacy Mode: OTel session id -> last unix time (active-session count)
 var prizes: PrizeTable       # 獎品目錄（prizes.json）；tail 模式的 EventTailer 也有同名欄位，Main 透過 source 取用
 var inventory: Inventory     # 本機收藏庫（inventory.json）
 var _rng := RandomNumberGenerator.new()   # 開蛋擲骰；回放模式不用，不影響等價測試
@@ -105,7 +107,7 @@ func start(repo_root: String, reset: bool = false, bundle_root: String = "") -> 
 	if bundle_root == "":
 		bundle_root = repo_root
 	var projects := claude_projects_dir()
-	if not DirAccess.dir_exists_absolute(projects):
+	if not strict_privacy and not DirAccess.dir_exists_absolute(projects):
 		# 2026-12-04（上架計畫：第一次開要零設定）：以前這裡就 failed、整個引擎不跑——蛋不計時，之後才裝好／第一次跑 Claude Code 也要重開遊戲。
 		# 現在照常開始：資料夾出現後，Claude 在忙的 session（_poll_active）與重掃（rescan_interval_sec）看到的新檔都從頭算（都是開遊戲之後才有的）。
 		print("[baseline] 還沒有 %s（Claude Code 還沒裝或還沒跑過）：照常開始，等它出現" % projects)
@@ -130,17 +132,24 @@ func start(repo_root: String, reset: bool = false, bundle_root: String = "") -> 
 	if steam != null:
 		_steam_start()
 	_rng.randomize()
-	watcher = UsageWatcher.new(projects)
-	watcher.live_poll = true   # 即時監看：只看熱的檔、資料夾沒變不重列（回放 replay() 不開，逐位元不變）
+	if otel != null:
+		otel.stop_listening()
+		otel.queue_free()
+		otel = null
 	if strict_privacy:
-		print("[privacy] Strict Privacy Mode ON: skipping ~/.claude/projects/ scan (Local OTel only)")
+		watcher = null   # Strict Privacy Mode: ~/.claude/projects is never listed or read
+		print("[privacy] Strict Privacy Mode: no log files are read; tokens come from Claude Code's OpenTelemetry on 127.0.0.1:%d" % otel_port)
+		otel = OtelReceiver.new()
+		otel.name = "OtelReceiver"
+		otel.tokens_received.connect(ingest_otel)
+		otel.bind_failed.connect(_on_otel_bind_failed)
+		add_child(otel)
+		otel.start_listening(otel_port)
 	else:
+		watcher = UsageWatcher.new(projects)
+		watcher.live_poll = true   # 即時監看：只看熱的檔、資料夾沒變不重列（回放 replay() 不開，逐位元不變）
 		watcher.rescan(true)
 		print("[baseline] 已記錄 %d 個既有紀錄檔，僅計算此刻之後的用量" % watcher.offsets.size())
-	otel = OtelReceiver.new()
-	otel.tokens_received.connect(ingest_otel)
-	add_child(otel)
-	otel.start_listening(otel_port)
 
 	var events_path := repo_root.path_join("events.jsonl")
 	var samples_path := repo_root.path_join("token_samples.jsonl")
@@ -167,9 +176,10 @@ func start(repo_root: String, reset: bool = false, bundle_root: String = "") -> 
 	_running = true
 	stats.emit(snapshot_dict(), 0)
 	_emit_timer()
-	claude = ClaudeStatus.new(claude_dir())
-	if OS.get_name() == "Windows" and not strict_privacy:
-		wsl = WslClaude.new()   # WSL 裡的 Claude：硬幣、想事情也算這隻雞（背景問 wsl.exe，不會把停掉的 distro 叫醒）
+	if not strict_privacy:   # Strict Privacy Mode: no ~/.claude/sessions status files, no WSL
+		claude = ClaudeStatus.new(claude_dir())
+		if OS.get_name() == "Windows":
+			wsl = WslClaude.new()   # WSL 裡的 Claude：硬幣、想事情也算這隻雞（背景問 wsl.exe，不會把停掉的 distro 叫醒）
 	_poll_claude()   # 開遊戲時 Claude 已經在忙：馬上就想
 
 
@@ -241,15 +251,13 @@ func poll_in_flight() -> bool:
 
 ## 2 秒那輪的讀檔交給 WorkerThreadPool（同 WslClaude 的做法）；上一輪還沒做完就不再排。
 func _start_poll() -> void:
-	if _poll_task >= 0 or watcher == null:
+	if strict_privacy or _poll_task >= 0 or watcher == null:
 		return
 	_poll_task = WorkerThreadPool.add_task(_bg_poll.bind(watcher, cfg.rescan_interval_sec), false, "TokenEngine.poll")
 
 
 ## 背景執行緒：只碰傳進來的 watcher（這時主執行緒不碰它），結果放 _poll_out。
 func _bg_poll(w: UsageWatcher, rescan_sec: float) -> void:
-	if strict_privacy:
-		return
 	var recs := w.poll(rescan_sec)
 	_poll_mutex.lock()
 	_poll_out = recs
@@ -303,7 +311,7 @@ func _exit_tree() -> void:
 
 ## 在跑的子 agent 數變了才寫一行 subagents 事件、發 subagents（小雞；2 秒一輪就夠，子 agent 一跑都是幾十秒起跳）。回放不跑這裡。
 func _poll_subagents() -> void:
-	if claude == null:
+	if strict_privacy or claude == null:
 		return
 	var n := claude.subagents_working(int(Time.get_unix_time_from_system() * 1000.0))
 	if n == _subagents:
@@ -321,7 +329,7 @@ func _emit_timer() -> void:
 ## Claude 的總狀態（Windows 的 ~/.claude 加上 WSL 裡活著的）變了才寫一行 claude 事件（ts = 牆上時鐘）、發 claude_state（雞想事情）。
 ## 任一邊在問你 → waiting，否則任一邊在忙 → busy。回放不跑這裡。
 func _poll_claude() -> void:
-	if claude == null:
+	if strict_privacy or claude == null:
 		return
 	claude.poll(int(Time.get_unix_time_from_system() * 1000.0))
 	_poll_sessions()
@@ -359,7 +367,7 @@ func parallel_sessions() -> int:
 
 ## WSL 裡的 Claude（WslClaude）：背景檢查、活著的資料夾讀新紀錄，跟主資料夾的紀錄一樣算（存檔留給 2 秒那輪）。
 func _poll_wsl() -> void:
-	if wsl == null:
+	if strict_privacy or wsl == null:
 		return
 	wsl.tick()
 	if _process_records(wsl.poll(int(Time.get_unix_time_from_system() * 1000.0))):
@@ -369,7 +377,7 @@ func _poll_wsl() -> void:
 ## Claude 在忙的 session：它們的紀錄檔每 0.5 秒看一次（不等 2 秒那輪、也不等 30 秒的重掃找新檔），
 ## 回覆一落地就 tick——雞的燈泡、「噗」跟著回覆走。存檔留給 2 秒那輪。背景那輪在跑時不叫（_fast_round 管）。
 func _poll_active() -> void:
-	if claude == null or watcher == null or poll_in_flight() or (claude.state == "idle" and not _watcher_log_busy()):
+	if strict_privacy or claude == null or watcher == null or poll_in_flight() or (claude.state == "idle" and not _watcher_log_busy()):
 		return
 	var paths := PackedStringArray()
 	for sid in claude.active_sids():
@@ -567,24 +575,38 @@ func snapshot_dict() -> Dictionary:
 	}
 
 
-## 把一輪 poll 的記錄（已依 timestamp 排序）逐筆結算；回傳是否有變動。
-## Feed numeric token usage pushed by local OpenTelemetry (zero file access).
-func ingest_otel(usage: Dictionary, model: String = "claude-otel") -> void:
+## Strict Privacy Mode: token counts Claude Code pushed to OtelReceiver (its own OpenTelemetry metrics). No file is read;
+## the record goes through the same _process_records as a log line would (coins, fatness, eggs, stats).
+func ingest_otel(usage: Dictionary, model: String = "claude-otel", session: String = "otel") -> void:
 	if not _running:
 		return
 	var now := Time.get_unix_time_from_system()
-	var rec := {
-		"ts": now,
-		"ts_us": int(now * 1000000.0),
-		"session": "otel",
-		"model": model,
-		"usage": usage,
-	}
+	var rec := {"ts": now, "ts_us": int(now * 1000000.0), "session": session, "model": model, "usage": usage}
 	if _process_records([rec]):
 		state.save()
-		stats.emit(snapshot_dict(), 1)
+		stats.emit(snapshot_dict(), _active_sessions())
 
 
+## Strict Privacy Mode's active-session count (UsageWatcher.active_sessions does this from the logs): OTel session ids
+## seen within cfg.active_window_sec.
+func _otel_active(session: String, ts: float) -> int:
+	_otel_seen[session] = ts
+	var n := 0
+	for sid in _otel_seen.keys():
+		var age := ts - float(_otel_seen[sid])
+		if age <= cfg.active_window_sec:
+			n += 1
+		elif age > 86400.0:
+			_otel_seen.erase(sid)
+	_sessions = maxi(1, n)
+	return _sessions
+
+
+func _on_otel_bind_failed(message: String) -> void:
+	otel_error.emit(message)
+
+
+## 把一輪 poll 的記錄（已依 timestamp 排序）逐筆結算；回傳是否有變動。
 func _process_records(records: Array) -> bool:
 	var dirty := false
 	for rec in records:
@@ -595,8 +617,12 @@ func _process_records(records: Array) -> bool:
 			continue
 		var ts: float = rec.ts
 		var ts_us: int = rec.ts_us
-		watcher.touch(rec.session, ts)
-		var sessions := watcher.active_sessions(cfg.active_window_sec, ts)
+		var sessions := 1
+		if watcher != null:
+			watcher.touch(rec.session, ts)
+			sessions = watcher.active_sessions(cfg.active_window_sec, ts)
+		else:
+			sessions = _otel_active(String(rec.session), ts)   # Strict Privacy Mode: OTel session ids, no log files
 		state.lifetime_tokens += w10
 		state.lifetime_raw_tokens += raw
 		state.add_hourly(w10, sessions, ts)

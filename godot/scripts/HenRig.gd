@@ -676,7 +676,10 @@ func _place_sprites(slot: String, node: Node2D, tex: Texture2D, p: Dictionary, s
 		pivot.position = (Vector2(float(off[0]), float(off[1])) * _k * float(p.get("offset_k", 1.0))).rotated(float(p.get("offset_rot", 0.0)))
 		pivot.position += p.get("anchor_shift", Vector2.ZERO)   # 正面版臉飾：從 eye 錨點移到 front_eye（兩眼中點）
 		pivot.rotation = deg_to_rad(float(p.get("tilt_deg", 0.0)))
-		pivot.scale = Vector2.ONE * float(p.get("scale", 1.0))
+		var sc = p.get("scale", 1.0)
+		pivot.scale = Vector2(float(sc[0]), float(sc[1])) if sc is Array else Vector2.ONE * float(sc)
+		if bool(p.get("flip_x", false)):
+			pivot.scale.x = -pivot.scale.x
 		pivot.visible = shown
 		if slot == "neck" and not in_front and bool(p.get("behind_head", false)):
 			pivot.z_index = -node.z_index   # 抵掉 _neck_acc 的 z 2 → 跟身體同層、在頭（z 1）後面（前領 in_front 不受影響）

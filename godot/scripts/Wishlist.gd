@@ -18,7 +18,7 @@ const OVERLAY_NONE := 0             # EOverlayToStoreFlag::k_EOverlayToStoreFlag
 
 ## 這一版要不要出願望清單的橫幅：只有試玩版。
 static func shown() -> bool:
-	return false   # Open-source edition: no Steam wishlist banner
+	return false   # open-source edition: no Steam wishlist banner
 
 
 ## 完整版的商店頁網址（瀏覽器那條路）。

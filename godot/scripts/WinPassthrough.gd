@@ -66,7 +66,8 @@ static func _launch(repo_root: String) -> Dictionary:
 ## 每次啟動照位元組複製一份到使用者資料夾再跑（跟著遊戲版本更新）。
 static func _script_path(repo_root: String) -> String:
 	if not AppConfig.shipped():
-		return ProjectSettings.globalize_path(repo_root.path_join("tools/win_passthrough.ps1"))
+		var dev := ProjectSettings.globalize_path(repo_root.path_join("tools/win_passthrough.ps1"))
+		return dev if FileAccess.file_exists(dev) else ""   # missing helper: _launch warns, the game runs without click-through
 	var bytes := FileAccess.get_file_as_bytes("res://bundle/win_passthrough.ps1")
 	if bytes.is_empty():
 		return ""

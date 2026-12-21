@@ -47,6 +47,10 @@
     "prize": "D"
   },
 
+  "//privacy": "strict_privacy = true: Claude Code tokens come ONLY from its local OpenTelemetry metrics on 127.0.0.1:otel_port (see docs/PRIVACY.md); nothing under ~/.claude is read, session % / weekly bars / other agents are off. Same as --strict-privacy / --otel-port=<port>. otel_port is kept in 1024..65535",
+  "strict_privacy": false,
+  "otel_port": 4318,
+
   "session_usage": {
     "//": "實驗（改了要重開遊戲）：enabled = true 時底欄數字改顯示 Claude 官方 session（5 小時）使用 %、雞的肥度改看這個 %（分界沿用 fatness_levels 的 min_ratio）、蛋倒數氣泡多一排 session 重置倒數。來源是未公開的 /api/oauth/usage 端點（讀 ~/.claude/.credentials.json 的 token，macOS 沒這個檔就讀鑰匙圈、第一次會跳授權視窗；只讀不寫），每 poll_sec 秒問一次；讀不到就維持原本的計數與肥度",
     "enabled": true,

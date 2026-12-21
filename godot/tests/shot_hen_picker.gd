@@ -21,13 +21,13 @@ func _init() -> void:
 	var prizes := PrizeTable.new(AppConfig.repo_root().path_join("prizes.json"))
 	var inv := Inventory.new("")
 	inv.set_accounts([A, B, C], A, prizes)
-	inv.items = {"hat_propeller": 2, "hat_party": 3, "face_shades": 1, "neck_bow": 2, "hat_wizard": 1, "hat_pirate": 1, "hat_gpu_crown": 1, "char_pony": 1}
+	inv.items = {"hat_propeller": 2, "hat_party": 3, "face_shades": 1, "neck_bow": 2, "hat_wizard": 1, "hat_pirate": 1, "hat_gpu_crown": 1, "char_dragon": 1}
 	inv.equip("hat", prizes.by_id["hat_party"], A)
 	inv.equip("neck", prizes.by_id["neck_bow"], A)
 	inv.equip("hat", prizes.by_id["hat_wizard"], B)
 	inv.equip("face", prizes.by_id["face_shades"], B)
 	inv.equip("hat", prizes.by_id["hat_party"], C)
-	inv.equip("character", prizes.by_id["char_pony"], C)
+	inv.equip("character", prizes.by_id["char_dragon"], C)
 	_dash = Dashboard.new()
 	get_root().add_child(_dash)
 	_dash.set_data(inv, prizes)

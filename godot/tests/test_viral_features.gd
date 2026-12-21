@@ -421,7 +421,7 @@ func _test_dance_and_quips() -> void:
 	coop.apply_outfit({}, prizes, "none")
 	_check(hen.is_shiny() == PetDna.is_shiny(cfg.dna_seed, ""), "apply_outfit sets Shiny from the pet's roll")
 	PetDna.force_shiny = true
-	coop.apply_outfit({"character": "char_duck"}, prizes, "none")
+	coop.apply_outfit({"character": "char_corgi"}, prizes, "none")
 	_check(hen.is_shiny(), "force_shiny: the worn pet is shiny")
 	PetDna.force_shiny = false
 	coop.apply_outfit({}, prizes, "none")

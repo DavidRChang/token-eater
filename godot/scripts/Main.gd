@@ -438,6 +438,7 @@ func _ready() -> void:
 		tailer.start(cfg.events_path, cfg.heartbeat_sec, cfg.from_start, AppConfig.repo_root())
 	else:
 		engine.failed.connect(_on_engine_failed)
+		engine.otel_error.connect(_on_otel_error)
 		engine.timer.connect(_on_timer)
 		if not _steam_boot.is_empty():
 			_steam_link = _boot_steam()
@@ -449,10 +450,10 @@ func _ready() -> void:
 			engine.egg_revoked.connect(_on_egg_revoked)
 		print("[main] built-in engine  watch: %s  eat: %.1fs  burst: %.1fs" % [
 			TokenEngine.claude_projects_dir(), cfg.eat_base_sec, cfg.burst_drain_sec])
-		engine.strict_privacy = cfg.strict_privacy
+		engine.strict_privacy = cfg.strict_privacy   # Strict Privacy Mode: tokens from local OTel only (docs/PRIVACY.md)
 		engine.otel_port = cfg.otel_port
 		engine.start(AppConfig.data_dir(), cfg.reset, AppConfig.bundle_dir())
-		if DirAccess.dir_exists_absolute(TokenEngine.claude_dir()):
+		if not cfg.strict_privacy and DirAccess.dir_exists_absolute(TokenEngine.claude_dir()):
 			Onboard.mark("claude")
 		if _steam != null and cfg.steam_grant != "":
 			_steam.dev_grant(cfg.steam_grant)
@@ -476,7 +477,7 @@ func _ready() -> void:
 		var fable := Time.get_unix_time_from_system() + 109.0 * 86400.0
 		_set_ticket(ResetTicket.combine([{"id": "fake-full", "kind": "full", "count": 1, "ends_at": end, "needs_limit": false},
 			{"id": "fake-fable", "kind": "fable", "count": 1, "ends_at": fable, "needs_limit": false}], "fake"))
-	else:
+	elif not cfg.strict_privacy:   # Strict Privacy Mode: no reset tickets (they pair offers with ~/.claude.json)
 		_feed = ResetFeed.new()
 		add_child(_feed)
 		_feed.offers_changed.connect(_on_offers)
@@ -1516,7 +1517,7 @@ func _float_nap_z() -> void:
 ## 我們網站上的清單（玩家的方案、扣掉用掉的 cfg.reset_used）。本機紀錄每 TICKET_LOCAL_SEC 看一次 ~/.claude.json 改過沒。
 ## 不該有券時連「已標記用掉 · 復原」也收掉（2026-12-06 Boss 交接單 4.1：不用 Claude 的玩家什麼都不該看到）。
 func _refresh_ticket(force_local := false) -> void:
-	if cfg.fake_reset_days > 0.0:
+	if cfg.fake_reset_days > 0.0 or cfg.strict_privacy:   # Strict Privacy Mode: ~/.claude.json is never read
 		return
 	var now := Time.get_unix_time_from_system()
 	if _claude_here() and (force_local or now >= _ticket_local_next):
@@ -2181,7 +2182,7 @@ func _on_nap_input(event: InputEvent) -> void:
 
 ## 官方使用量的輪詢跟著需求開關：session 實驗（config）或 weekly 那兩格（設定頁）任一開著才跑，都沒有就收掉（不白打未公開端點）。
 func _sync_session() -> void:
-	var want := _alt == null and (cfg.session_usage or cfg.any_weekly())   # 主視窗那隻跟別家：Claude 的 % 沒人看，不打
+	var want := not cfg.strict_privacy and _alt == null and (cfg.session_usage or cfg.any_weekly())   # 主視窗那隻跟別家：Claude 的 % 沒人看，不打
 	if want == (_session != null):
 		return
 	if not want:
@@ -3061,6 +3062,14 @@ func _on_online() -> void:
 
 func _on_schema_mismatch(schema: int) -> void:
 	status_label.text = "事件契約版本不符：檔案 schema %d，前端只認 %d" % [schema, EventTailer.SCHEMA]
+	status_label.visible = true
+
+
+## Strict Privacy Mode: OtelReceiver could not open its port (another app has it). Say so on screen instead of
+## silently never counting a token.
+func _on_otel_error(msg: String) -> void:
+	push_warning("[otel] " + msg)
+	status_label.text = msg
 	status_label.visible = true
 
 
@@ -4184,6 +4193,8 @@ func _on_claude_state(s: String, at := -1.0) -> void:
 ## 讀 Claude 的狀態檔（tail 模式沒有引擎，所以這裡自己讀；只開「數字.json」，不碰 .key）：status = waiting、最近變的那個 session，
 ## 它的 pid 交給小幫手往上找終端機／VS Code 的視窗，標題有那個 session 資料夾名的優先（VS Code 開好幾個視窗時）。
 func _jump_to_waiting() -> void:
+	if cfg != null and cfg.strict_privacy:
+		return   # Strict Privacy Mode: ~/.claude/sessions is never read (no "?" jump)
 	if _jump_status == null:
 		_jump_status = ClaudeStatus.new(TokenEngine.claude_dir())
 	_jump_status.poll(int(Time.get_unix_time_from_system() * 1000.0))
@@ -4573,6 +4584,9 @@ func _on_sound_changed(on: bool, volume: float) -> void:
 ## 打開：Claude 的 autoContinueAtUsageLimit 被關過就打開（ClaudeSettings，先備份）；macOS 再在背景裝 claude-auto-retry（AutoRetryMac），
 ## 裝失敗就整個退回（設定改回去、開關不勾、那排寫原因）。關掉：當初是我們改的設定改回去；macOS 拿掉 ~/.zshrc 那段。
 func _on_auto_continue_toggled(on: bool, reopen: bool) -> void:
+	if cfg != null and cfg.strict_privacy:   # Strict Privacy Mode: auto-continue edits ~/.claude/settings.json, which is never touched
+		_finish_auto(false, "Off in Strict Privacy Mode")
+		return
 	if _mac_job != null:
 		return   # 上一次還在跑（勾選框本來就鎖著）
 	var mac := OS.get_name() == "macOS"

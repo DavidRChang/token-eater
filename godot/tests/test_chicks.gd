@@ -123,7 +123,7 @@ func _test_characters() -> void:
 	for i in 120:
 		ch._process(1.0 / 60.0)
 	_check(ch.count() == 1 and ch._list[0]._spr != null, "已生出 1 隻並掛上 Sprite2D")
-	for id in ["pony", "bunny", "inkbox", "sheep", "duck", "capybara", "dragon", "bot", "axolotl", "corgi"]:
+	for id in ["capybara", "dragon", "corgi"]:
 		var dir := "res://assets/sprites/characters/%s/" % id
 		ch.set_character(dir)
 		var stand_path: String = ch.textures().get("stand").resource_path if ch.textures().has("stand") else ""
@@ -132,9 +132,9 @@ func _test_characters() -> void:
 			"%s 載入對應 subagent_*.png（%s）" % [id, stand_path.get_file()])
 		_check(ch._list[0]._spr.texture.resource_path.contains("characters/%s/subagent_" % id),
 			"%s 切換時已生出的小夥伴貼圖立即更新" % id)
-	ch.set_character("res://assets/sprites/characters/ian_hen/")
+	ch.set_character("res://assets/sprites/characters/no_subagent_pack/")
 	_check(ch.textures()["stand"].resource_path.ends_with("hen/chick_stand.png"),
-		"沒有專屬 subagent 圖的角色包（ian_hen）回退到 hen/chick_*.png")
+		"沒有專屬 subagent 圖的角色包（no_subagent_pack）回退到 hen/chick_*.png")
 	ch.set_character("")
 	_check(ch.textures()["stand"].resource_path.ends_with("hen/chick_stand.png"),
 		"換回空字串回退到 hen/chick_*.png")
@@ -176,13 +176,13 @@ func _test_claude_source_and_coop() -> void:
 	root.add_child(coop)
 	await process_frame
 	_check(coop._chicks != null, "CoopHen 建出 Chicks 節點")
-	coop.apply_outfit({"character": "char_sheep"}, prizes, "none")
-	_check(coop._chicks.textures()["stand"].resource_path.ends_with("characters/sheep/subagent_stand.png"),
-		"CoopHen 穿 char_sheep → Chicks 換成小羊貼圖")
-	coop.apply_outfit({"character": "char_inkbox"}, prizes, "none")
-	_check(coop._chicks.textures()["stand"].resource_path.ends_with("characters/inkbox/subagent_stand.png"),
-		"CoopHen 穿 char_inkbox → Chicks 換成小章魚貼圖")
-	for id in ["duck", "capybara", "dragon", "bot", "axolotl", "corgi"]:   # 2026-12-11：三隻新寵物；12-12 第二批：終端機器人、六角恐龍、柯基
+	coop.apply_outfit({"character": "char_corgi"}, prizes, "none")
+	_check(coop._chicks.textures()["stand"].resource_path.ends_with("characters/corgi/subagent_stand.png"),
+		"CoopHen 穿 char_corgi → Chicks 換成小羊貼圖")
+	coop.apply_outfit({"character": "char_dragon"}, prizes, "none")
+	_check(coop._chicks.textures()["stand"].resource_path.ends_with("characters/dragon/subagent_stand.png"),
+		"CoopHen 穿 char_dragon → Chicks 換成小章魚貼圖")
+	for id in ["capybara", "dragon", "corgi"]:   # 2026-12-11：三隻新寵物；12-12 第二批：終端機器人、六角恐龍、柯基
 		coop.apply_outfit({"character": "char_" + id}, prizes, "none")
 		_check(coop._chicks.textures()["stand"].resource_path.ends_with("characters/%s/subagent_stand.png" % id),
 			"CoopHen 穿 char_%s → Chicks 換成 %s 的小夥伴貼圖" % [id, id])

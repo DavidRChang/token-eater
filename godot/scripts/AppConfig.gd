@@ -42,7 +42,7 @@ extends RefCounted
 ## anywhere else (tools/release_audit.py check 8 fails the build if a script does). Dev-only code paths also test
 ## allow_dev_flag(), so a flag that slips into PLAYER_ARGS by mistake still cannot switch a dev feature on.
 
-const PLAYER_ARGS := ["--lang=", "--mute", "--open-panel", "--ui-scale="]   # display / accessibility only
+const PLAYER_ARGS := ["--lang=", "--mute", "--open-panel", "--ui-scale=", "--strict-privacy", "--otel-port="]   # display / accessibility + privacy (open-source edition)
 ## Godot's own engine flags we look at (Main._fps_wanted: stay out of the way of a fixed FPS). The engine applies them
 ## itself in every build; reading them unlocks nothing. engine_flag() only answers for these.
 const ENGINE_ARGS := ["--max-fps", "--fixed-fps"]
@@ -110,8 +110,9 @@ var screenshot_path := ""
 var screenshot_sec := 2.0
 var open_panel := false
 var bedtime := false        # --bedtime：待機畫面不結束（預覽用）
-var strict_privacy := false   # --strict-privacy: Local OTel only (zero file access to ~/.claude/projects/)
-var otel_port := 4318         # --otel-port=<port>: local 127.0.0.1 OTLP/HTTP JSON port
+var strict_privacy := false   # --strict-privacy / config.json "strict_privacy": Claude tokens from local OpenTelemetry only (docs/PRIVACY.md)
+var otel_port := 4318         # --otel-port=<port> / config.json "otel_port": 127.0.0.1 port of OtelReceiver (1024..65535)
+static var test_overrides := {}   # tests only (ignored in a shipped build): property -> value, set at the end of load_default()
 var steam := false          # --steam：開發期走 Steam 收藏庫（打包版不看這個，一律走；use_steam()）
 var steam_grant := ""       # --steam-grant=<itemdef>x<數量>,...：Steam 模式開發用，GenerateItems 給自己
 var replay_dir := ""
@@ -243,6 +244,7 @@ static func load_default() -> AppConfig:
 			c.session_poll_sec = float(su.get("poll_sec", c.session_poll_sec))
 			var mf: Dictionary = parsed.get("mac_fullscreen", {})
 			c.mac_accessory = bool(mf.get("accessory", c.mac_accessory))
+			_apply_privacy_config(c, parsed)
 			var ratios: Array = []
 			for lv in parsed.get("fatness_levels", []):
 				if lv is Dictionary:
@@ -311,6 +313,13 @@ static func load_default() -> AppConfig:
 						c.reset_used[String(k)] = int(ru[k])
 
 	apply_args(c, cli_args(), root)
+	if not shipped():
+		for k in test_overrides:
+			c.set(k, test_overrides[k])
+	c.otel_port = clamp_otel_port(c.otel_port)
+	if c.strict_privacy:   # Strict Privacy Mode: no ~/.claude/.credentials.json, no Anthropic usage endpoint, no ~/.claude/settings.json
+		c.session_usage = false
+		c.auto_continue = false
 	return c
 
 
@@ -356,7 +365,7 @@ static func apply_args(c: AppConfig, args: PackedStringArray, root: String) -> v
 		elif a == "--strict-privacy":
 			c.strict_privacy = true
 		elif a.begins_with("--otel-port="):
-			c.otel_port = maxi(1024, int(a.substr(12)))
+			c.otel_port = clamp_otel_port(a.trim_prefix("--otel-port=").to_int())
 		elif a == "--demo-accounts":
 			c.demo_accounts = true
 		elif a == "--agent-picker":
@@ -404,14 +413,14 @@ static func apply_args(c: AppConfig, args: PackedStringArray, root: String) -> v
 
 ## 蛋與收藏走 Steam：打包版一律；開發期要 --steam（tail 模式、回放不走）。試玩版一律不走（demo()）。
 func use_steam() -> bool:
-	return false   # Open-source edition: 100% local inventory, no Steamworks
+	return false   # open-source edition: local inventory only, no Steamworks
 
 
 ## Start the Steam API at all (2026-12-18): everything use_steam() covers, plus the Demo. The Demo still keeps eggs and
 ## crafting local (use_steam() is false there); it only needs Steam for its stats (Telemetry), the A/B bucket (the
 ## Steam ID, AbTest) and the save seal's account scope (SaveSeal). Shipped builds always; dev runs need --steam.
 func steam_wanted() -> bool:
-	return false   # Open-source edition: no Steamworks required
+	return false   # open-source edition: no Steamworks
 
 
 ## 試玩版（2026-12-04 David：Steam 商店頁的 Download Demo，12/15 上）：tools/build_steam.py --demo 匯出時加 "demo" 功能標籤；
@@ -423,9 +432,7 @@ func steam_wanted() -> bool:
 static var _demo_arg = null   # --demo；null = 還沒看過命令列
 
 
-static func demo() -> bool:
-	if false:
-		return true
+static func demo() -> bool:   # open-source edition: no "demo" export; a shipped build is never the demo
 	if shipped():
 		return false   # 正式版不認 --demo（PLAYER_ARGS 也不收）
 	if _demo_arg == null:
@@ -587,3 +594,18 @@ func save_window() -> void:
 		d["reset_used"] = reset_used
 	f.store_string(JSON.stringify(d, "  ", false) + "
 ")
+
+
+## Open-source edition: the OTel port, kept in the unprivileged range.
+static func clamp_otel_port(p: int) -> int:
+	return clampi(p, 1024, 65535)
+
+
+## Open-source edition: config.json "strict_privacy" (bool) and "otel_port" (number). Wrong types are ignored.
+static func _apply_privacy_config(c: AppConfig, parsed: Dictionary) -> void:
+	var sp = parsed.get("strict_privacy", c.strict_privacy)
+	if sp is bool:
+		c.strict_privacy = sp
+	var port = parsed.get("otel_port", c.otel_port)
+	if port is float or port is int:
+		c.otel_port = clamp_otel_port(int(port))

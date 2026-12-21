@@ -1,6 +1,8 @@
 .godot/
 *.import
 *.bak
+*.rejected
+*.tmp
 state.json
 inventory.json
 inventory.steam.json
@@ -8,9 +10,14 @@ pet_bonds.json
 window.json
 daily_burn.json
 auto_continue.json
+onboard.json
 events.jsonl*
 token_samples.jsonl*
+replay_events.jsonl
+reset_offers_cache.json
 usage_snapshot.json
 custom_pets/
+godot/bundle/
+build/
 __pycache__/
 *.pyc

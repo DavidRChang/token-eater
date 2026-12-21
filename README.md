@@ -1,27 +1,27 @@
 # Token Eater (Open Source Edition) 🐔🐉🦫🐶
 
 > **A cozy, open-source desktop pet that eats coins every time your AI coding agent burns tokens.**
-> Works locally with **Claude Code**, **Codex**, **Antigravity**, and **Grok Build** — with **optional Zero-File-Access Local OpenTelemetry (OTel)** mode and **1-Click Custom Pet `.png` / `.zip` import** (OBS-ready for Vibestreamers!).
+> Works locally with **Claude Code**, **Codex**, **Antigravity**, and **Grok Build** — with an optional **Strict Privacy Mode** (Claude Code's own local OpenTelemetry, zero file access) and **1-click custom pet `.png` / `.zip` import** (OBS-ready for vibestreamers!).
 
 ---
 
-## ✨ What's Included Free & Open-Source
+## ✨ What's Included
 
-- **4 Free Playable Pets:**
+- **4 free playable pets:**
   1. 🐔 **Golden Egg Hen** (classic desktop chonk)
   2. 🐉 **Mini Dragon** (hoards gold coins + orbiting baby dragon subagents!)
   3. 🦫 **Capybara** (chills in a hinoki onsen tub)
   4. 🐶 **Corgi** (fluffy bread loaf on a plaid cushion)
-- **Full Gameplay & Accessories:** 4 chonk stages as your session % climbs, golden egg drops, hat/glasses/chain dress-up, click-to-pet + hearts + quips, double-click confetti party dance, Stardew-style pet bond progression, multi-agent walk-swaps, orbiting subagent babies, and Share Chonk Passport Cards.
-- **1-Click Custom Pet Import (`.png` / `.zip` / `.tepet`):** Drop your own sprite sheet or stream mascot right onto your desktop!
-- **OBS & Vibestreamer Friendly:** Transparent always-on-top window ready for Twitch / YouTube Live / Kick coding streams — see [docs/OBS_STREAMER_GUIDE.md](docs/OBS_STREAMER_GUIDE.md).
-- **100% Local & Auditable Privacy:** Zero cloud analytics, zero Steamworks DRM, zero prompt/code storage — plus a **Strict Privacy Local OTel Mode** that never even opens `~/.claude/projects/`. See [docs/PRIVACY.md](docs/PRIVACY.md).
+- **Full gameplay & accessories:** 4 chonk stages, golden egg drops, hat/glasses/chain dress-up, click-to-pet + hearts + quips, double-click party dance, pet bond progression, multi-agent hens, orbiting subagent babies, and share cards.
+- **Custom pet import (`.png` / `.zip` / `.tepet`):** drop your own sprite sheet or stream mascot onto your desktop — see [docs/CUSTOM_PETS.md](docs/CUSTOM_PETS.md).
+- **OBS & vibestreamer friendly:** transparent always-on-top window — see [docs/OBS_STREAMER_GUIDE.md](docs/OBS_STREAMER_GUIDE.md).
+- **Local and auditable:** no analytics, no Steamworks, nothing sent to us. Exactly what is read, where, and when is in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 ---
 
 ## 🎨 Official Pet Packs & Creator Skin Marketplace
 
-The entire engine and 4 starter pets are **100% free and MIT open-source**.
+The engine and 4 starter pets are **free and open source** (MIT code; see the art notice in [LICENSE](LICENSE)).
 Want to support development and collect more hand-crafted pets?
 
 - **Official 8-Pet Collection** (*Pony, White Bunny, Inkbox Octopus, Little Lamb, Duckling, Terminal Bot, Axolotl, EggTart the Tabby Cat*):
@@ -31,50 +31,77 @@ Want to support development and collect more hand-crafted pets?
 
 ---
 
-## 🚀 Quick Start (Run From Source in Godot 4)
+## 🚀 Quick Start (run from source in Godot 4)
 
-1. Install **Godot 4.7+** (Standard Edition — no GodotSteam or C++ plugins required).
-2. Clone this repo:
+1. Install **Godot 4.7** (standard edition — no GodotSteam or C++ plugins required).
+2. Clone and import once:
    ```bash
    git clone https://github.com/dcbrosstudio/token-eater-open.git
    cd token-eater-open
+   godot --headless --path godot --import
    ```
-3. Run directly:
+3. Run:
    ```bash
    godot --path godot
    ```
 
-### 🔒 Strict Privacy Mode (Zero File Access — Claude Code Local OTel)
+### 🔒 Strict Privacy Mode (zero file access — Claude Code local OpenTelemetry)
 
-Prefer that Token Eater **never opens `~/.claude/projects/*.jsonl` at all**?
-Launch with `--strict-privacy` (binds a pure-GDScript OTLP listener strictly on `127.0.0.1:4318`):
+In the default mode Token Eater reads Claude Code's local transcripts for token counts (see [docs/PRIVACY.md](docs/PRIVACY.md)).
+If you'd rather it **never opens anything under `~/.claude`**, use Strict Privacy Mode: the only token source is a listener on
+`127.0.0.1` that accepts Claude Code's own OpenTelemetry metrics.
 
 ```bash
-godot --path godot -- --strict-privacy
+godot --path godot -- --strict-privacy                 # or "strict_privacy": true in config.json
+godot --path godot -- --strict-privacy --otel-port=4319  # another port (1024-65535), or "otel_port" in config.json
 ```
 
-Then enable Claude Code's native local OpenTelemetry metrics exporter:
+Then turn on Claude Code's OTLP/HTTP **JSON** metrics exporter (in the shell you start `claude` from):
 
 ```bash
 export CLAUDE_CODE_ENABLE_TELEMETRY=1
 export OTEL_METRICS_EXPORTER=otlp
 export OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318
+export OTEL_METRIC_EXPORT_INTERVAL=5000   # optional: report every 5 s instead of every 60 s
 ```
 
-Claude Code will push **only numeric token counters** to `127.0.0.1:4318` — Token Eater never reads a single log file!
+Only `POST /v1/metrics` with JSON is accepted (protobuf / gzip get a clear `415`; logs and traces get `404`), and only the
+`claude_code.token.usage` counts are used. In this mode the session % / weekly bars, other agents' hens, the "?" jump,
+reset tickets and auto-continue are off, because each of them needs a file under `~/.claude` or another agent's folder.
+
+### ⚙️ Settings in `config.json`
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `strict_privacy` | `false` | Strict Privacy Mode (same as `--strict-privacy`) |
+| `otel_port` | `4318` | Port of the local OTel listener in Strict Privacy Mode (same as `--otel-port=`), clamped to 1024–65535 |
+| `session_usage.enabled` | `true` | Default mode: show Claude's official session % (asks `api.anthropic.com` with Claude Code's own login; see PRIVACY.md) |
+
+---
+
+## 📦 Exporting a build
+
+```bash
+python tools/prepare_export.py        # copies config.json, prizes.json, reset_offers.json, win_passthrough.ps1 into godot/bundle/
+godot --headless --path godot --export-release "Windows Desktop"
+```
+
+The presets use the stock Godot 4.7 export templates (no PCK encryption) and write to `build/oss/`. Exported builds keep
+their saves in their own **`Token Eater Open`** user-data folder, so they never touch the Steam edition's saves.
 
 ---
 
 ## 🧪 Running Tests
 
 ```bash
-python tools/run_tests.py
+python tools/run_tests.py             # imports the project on first run, then every godot/tests/test_*.gd
+python tools/run_tests.py otel roster # only some
 ```
 
 ---
 
 ## 📜 License
 
-- **Source Code (`godot/scripts/`, `godot/scenes/`, `tools/`):** Licensed under the **MIT License** (see [LICENSE](LICENSE)).
-- **Art & Character Assets (`godot/assets/sprites/`):** Free for personal use and running Token Eater; **commercial redistribution or resale of Chang Brothers Games character art/sprites is prohibited** without written permission.
+- **Source code (`godot/scripts/`, `godot/scenes/`, `godot/tests/`, `tools/`):** MIT License (see [LICENSE](LICENSE)).
+- **Art & character assets (`godot/assets/`):** free to use for running, building and modding Token Eater for personal use; **commercial redistribution or resale of Chang Brothers Games character art/sprites is prohibited** without written permission.

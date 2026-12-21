@@ -1,0 +1,24 @@
+{
+  "//": "Anthropic 現在送的免費重置券（ResetFeed.gd 讀、ResetTicket.from_offers 對方案）。開源版不下載，只讀這份檔案：新的一檔就加一筆。時間一律 UTC（結尾 Z）。plans = 玩家 Claude Code 登入檔 subscriptionType／rateLimitTier 裡出現哪個字就算（小寫；空 = 每個方案）。count = 每人幾張（不確定時寫最少的那個）。kind = full / session / weekly / fable。",
+  "version": 1,
+  "offers": [
+    {
+      "id": "2026-11-full",
+      "note": "One full limit reset (November 2026) — Pro / Max / Ultra / Team; Dec 10 2:00 PM PT",
+      "kind": "full",
+      "plans": ["pro", "max", "ultra", "team"],
+      "count": 1,
+      "starts_at": "2026-11-10T21:30:00Z",
+      "ends_at": "2026-12-10T22:00:00Z"
+    },
+    {
+      "id": "2026-11-fable",
+      "note": "New model launch: one Fable reset for Max, Team Premium and Enterprise Premium",
+      "kind": "fable",
+      "plans": ["max", "team", "enterprise"],
+      "count": 1,
+      "starts_at": "2026-11-09T18:00:00Z",
+      "ends_at": "2027-03-09T07:59:00Z"
+    }
+  ]
+}

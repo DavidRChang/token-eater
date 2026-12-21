@@ -7,7 +7,7 @@ extends RefCounted
 ## 那個 port 被別的程式佔了（連得上但不回 ACK、或連不上）→ 照常開，不擋人。
 ## 只看本機 127.0.0.1：Windows 防火牆不會跳出來問。程式結束（包括當掉）插座就放掉，不會留鎖。
 
-const PORT := 47213
+const PORT := 47231   # open-source edition: its own port (47213 = the Steam build)
 const HELLO := "token-eater hello"
 const ACK := "token-eater here"
 const WAIT_MSEC := 1500    # 第二份等第一份回話最多多久

@@ -1,10 +1,25 @@
 extends SceneTree
-## Verifies the Open-Source Edition invariants:
-##   1. Only the 4 free pets exist (built-in Hen + Capybara + Mini Dragon + Corgi)
-##   2. Zero Steamworks lock / zero Wishlist banner
-##   3. Strict Privacy Local OTel mode flags parse cleanly
+## Open-source edition guard rails, headless, everything in a temp folder:
+##   [1] free roster only (Hen + Capybara, Mini Dragon, Corgi); no paid pet art, homes or thumbnails; prizes.json clean
+##   [2] no Steam / telemetry / A-B / remote feed; own user-data folder + single-copy port; plain export presets
+##   [3] --strict-privacy / --otel-port= pass a shipped build's filter; config.json keys; port clamp
+##   [4] Strict Privacy Mode end to end: a real Main against a fake HOME full of Claude / Codex / Grok / Antigravity
+##       data. Nothing there is read (no watcher, status, WSL, usage endpoint, accounts scan, tickets, jump; a fresh
+##       transcript line and a "waiting" session change nothing). Tokens arrive only through local OTel.
+##   [5] Default mode never opens the OTel port.
+##   godot --headless --path godot -s res://tests/test_oss_roster.gd
+
+const WinPassthrough := preload("res://scripts/WinPassthrough.gd")   # not a class_name
+const FREE_CHARS := ["char_capybara", "char_corgi", "char_dragon"]
+const PAID_DIRS := ["axolotl", "bot", "bunny", "duck", "eggtart", "ian_hen", "inkbox", "pony", "sheep"]
+const PAID_HOMES := ["bubble_bowl", "charging_pad", "clover", "eggtart_basket", "meadow", "oats", "pond", "tidepool"]
+const SID := "0b7c1f6e-2a8d-4c3b-9e51-7a2f3d4c5b6a"
+const OTEL_PORT := 14329
+const ENV_KEYS := ["HOME", "USERPROFILE", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "GROK_HOME", "ANTIGRAVITY_HOME"]
 
 var _fails := 0
+var _tmp := ""
+var _env := {}
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -15,29 +30,295 @@ func _check(cond: bool, msg: String) -> void:
 		print("FAIL " + msg)
 
 
-func _init() -> void:
-	var cfg := AppConfig.new()
-	AppConfig.apply_args(cfg, PackedStringArray(["--strict-privacy", "--otel-port=14319"]), "")
-	_check(cfg.strict_privacy == true, "--strict-privacy flag parsed")
-	_check(cfg.otel_port == 14319, "--otel-port flag parsed")
-	_check(not cfg.use_steam(), "use_steam() is false in OSS edition")
-	_check(not cfg.steam_wanted(), "steam_wanted() is false in OSS edition")
-	_check(not SteamItems.relaunch_through_steam(), "relaunch_through_steam() is false (zero Steam DRM)")
-	_check(not Wishlist.shown(), "Wishlist.shown() is false (no Steam banner)")
+func _initialize() -> void:
+	_tmp = OS.get_user_data_dir().path_join("test_oss_roster")
+	_rm(_tmp)
+	DirAccess.make_dir_recursive_absolute(_tmp)
+	_run.call_deferred()
 
-	var prizes := PrizeTable.new(ProjectSettings.globalize_path("res://../prizes.json"))
-	_check(prizes.valid, "prizes.json loads cleanly")
-	var pets := []
-	for it in prizes.items:
-		if PrizeTable.is_pet(it):
-			pets.append(it.id)
-	_check(pets == ["char_capybara", "char_dragon", "char_corgi"], "exactly 3 unlockable free pets + built-in Hen (%s)" % str(pets))
 
-	# Confirm paid pet art dirs do not exist in OSS repo
-	for paid in ["pony", "bunny", "inkbox", "sheep", "duck", "bot", "axolotl", "eggtart", "ian_hen"]:
-		var d := ProjectSettings.globalize_path("res://assets/sprites/characters/" + paid)
-		_check(not DirAccess.dir_exists_absolute(d), "paid pet dir absent: " + paid)
-
+func _run() -> void:
+	_test_roster()
+	_test_no_steam()
+	_test_flags()
+	await _test_strict_runtime()
+	await _test_default_no_otel()
+	AppConfig.test_overrides = {}
+	AppConfig._data_arg = null
+	_restore_env()
+	_rm(_tmp)
 	if _fails == 0:
 		print("ALL OK")
-	quit(0 if _fails == 0 else 1)
+		quit(0)
+	else:
+		print("%d FAIL" % _fails)
+		quit(1)
+
+
+# ---------------------------------------------------------------- helpers
+
+func _rm(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+	for d in DirAccess.get_directories_at(path):
+		_rm(path.path_join(d))
+	DirAccess.remove_absolute(path)
+
+
+func _write(path: String, text: String) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+
+
+func _append(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	f.seek_end()
+	f.store_string(text)
+	f.close()
+
+
+func _assistant_line(msg_id: String, tokens: int) -> String:
+	return JSON.stringify({"type": "assistant", "sessionId": SID, "requestId": "req-" + msg_id,
+		"timestamp": Time.get_datetime_string_from_system(true) + ".000Z",
+		"message": {"id": msg_id, "model": "claude-test", "usage": {"input_tokens": tokens, "output_tokens": tokens,
+			"cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}}}) + "\n"
+
+
+func _wait(sec: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(sec * 1000.0):
+		await process_frame
+
+
+func _set_env(home: String) -> void:
+	for k in ENV_KEYS:
+		_env[k] = OS.get_environment(k)
+	OS.set_environment("HOME", home)
+	OS.set_environment("USERPROFILE", home)
+	OS.set_environment("CLAUDE_CONFIG_DIR", home.path_join(".claude"))
+	OS.set_environment("CODEX_HOME", home.path_join(".codex"))
+	OS.set_environment("GROK_HOME", home.path_join(".grok"))
+	OS.set_environment("ANTIGRAVITY_HOME", home.path_join(".gemini/antigravity"))
+
+
+func _restore_env() -> void:
+	for k in _env:
+		if String(_env[k]) == "":
+			OS.unset_environment(k)
+		else:
+			OS.set_environment(k, String(_env[k]))
+	_env.clear()
+
+
+## Every file under root: path -> [size, modified time]. Strict mode must leave the fake home exactly as it was.
+func _snapshot(root: String) -> Dictionary:
+	var out := {}
+	for f in DirAccess.get_files_at(root):
+		var p := root.path_join(f)
+		out[p] = [FileAccess.get_file_as_bytes(p).size(), FileAccess.get_modified_time(p)]
+	for d in DirAccess.get_directories_at(root):
+		out.merge(_snapshot(root.path_join(d)))
+	return out
+
+
+# ---------------------------------------------------------------- [1] roster
+
+func _test_roster() -> void:
+	print("[1] free roster only")
+	var prizes := PrizeTable.new(AppConfig.repo_root().path_join("prizes.json"))
+	_check(prizes.valid, "prizes.json loads (%s)" % prizes.error)
+	var chars := []
+	for id in prizes.by_id:
+		if String(id).begins_with("char_"):
+			chars.append(String(id))
+	chars.sort()
+	_check(chars == FREE_CHARS, "pets in the catalog = Capybara, Corgi, Mini Dragon (+ the built-in Hen): %s" % [chars])
+	var raw := FileAccess.get_file_as_string(AppConfig.repo_root().path_join("prizes.json"))
+	for d in PAID_DIRS:
+		_check(not DirAccess.dir_exists_absolute("res://assets/sprites/characters/" + d), "no paid pet art: characters/%s" % d)
+		_check(not FileAccess.file_exists("res://assets/sprites/accessories/char_%s.png" % d), "no paid pet thumbnail: char_%s.png" % d)
+		_check(not raw.contains("\"char_%s\"" % d) and not raw.contains("\"%s\":" % d), "prizes.json never names %s" % d)
+	for h in PAID_HOMES:
+		_check(not DirAccess.dir_exists_absolute("res://assets/sprites/homes/" + h), "no paid home: homes/%s" % h)
+	_check(not DirAccess.dir_exists_absolute("res://addons/godotsteam") and not DirAccess.dir_exists_absolute("res://bundle"), "no GodotSteam addon, no bundle/ (save key) in the repo")
+
+
+# ---------------------------------------------------------------- [2] no Steam / telemetry / feed
+
+func _test_no_steam() -> void:
+	print("[2] no Steam, telemetry or remote feed")
+	Telemetry.record_milestone(Telemetry.EGGS_OPENED)
+	Telemetry.record_active_agent("claude")
+	_check(Telemetry.api() == null and not Telemetry.active() and not Telemetry.has_pending(), "Telemetry is a no-op stub")
+	_check(Telemetry.flush(true) == false and Telemetry.all_stats().is_empty(), "Telemetry.flush sends nothing")
+	_check(AbTest.variant(AbTest.EXP_WISHLIST_CTA, "anyone", {}) == "A" and AbTest.user_key(null, "seed") == "local", "AbTest: everyone is A, no bucketing")
+	_check(ResetFeed.URL == "", "ResetFeed has no download URL")
+	var src := FileAccess.get_file_as_string("res://scripts/ResetFeed.gd")
+	_check(not src.contains("web.app") and not src.contains("https://") and not src.contains("http://"), "ResetFeed.gd names no server")
+	_check(not AppConfig.demo() and not Wishlist.shown() and not SteamItems.relaunch_through_steam(), "no demo split, no wishlist banner, no Steam relaunch")
+	var c := AppConfig.new()
+	_check(not c.use_steam() and not c.steam_wanted(), "never asks for Steamworks")
+	_check(not SaveSeal.enabled(), "no save key: plain local saves")
+	_check(String(ProjectSettings.get_setting("application/config/custom_user_dir_name")) == "Token Eater Open", "own user-data folder: Token Eater Open (never the Steam build's)")
+	_check(SingleCopy.PORT == 47231, "own single-copy port (47231, the Steam build uses 47213)")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	_check(presets != "" and not presets.contains("encrypt_pck=true") and not presets.contains("encrypt_directory=true"), "export presets: no PCK encryption (vanilla templates)")
+	_check(not presets.contains("build/steam") and presets.contains("build/oss"), "export presets: output in build/oss")
+	var ps1 := AppConfig.repo_root().path_join("tools/win_passthrough.ps1")
+	_check(FileAccess.file_exists(ps1) and WinPassthrough._script_path(AppConfig.repo_root()) != "", "tools/win_passthrough.ps1 ships with the repo")
+	_check(WinPassthrough._script_path(_tmp.path_join("nowhere")) == "", "missing helper -> \"\" (warn and run without click-through)")
+
+
+# ---------------------------------------------------------------- [3] flags + config
+
+func _test_flags() -> void:
+	print("[3] --strict-privacy / --otel-port=")
+	_check(AppConfig._player_arg("--strict-privacy") and AppConfig._player_arg("--otel-port=5000"), "both are player flags (allowed in shipped builds)")
+	var shipped := AppConfig.filter_args(["--strict-privacy", "--otel-port=5000", "--events=x.jsonl", "--reset", "--lang=en"], true)
+	_check(Array(shipped) == ["--strict-privacy", "--otel-port=5000", "--lang=en"], "shipped filter keeps them, drops dev flags (%s)" % [shipped])
+	var c := AppConfig.new()
+	AppConfig.apply_args(c, PackedStringArray(["--strict-privacy", "--otel-port=80"]), AppConfig.repo_root())
+	_check(c.strict_privacy and c.otel_port == 1024, "--strict-privacy on; --otel-port=80 -> 1024")
+	AppConfig.apply_args(c, PackedStringArray(["--otel-port=99999"]), AppConfig.repo_root())
+	_check(c.otel_port == 65535, "--otel-port=99999 -> 65535")
+	var d := AppConfig.new()
+	AppConfig._apply_privacy_config(d, {"strict_privacy": true, "otel_port": 5555.0})
+	_check(d.strict_privacy and d.otel_port == 5555, "config.json strict_privacy / otel_port are read")
+	var e := AppConfig.new()
+	AppConfig._apply_privacy_config(e, {"strict_privacy": "yes", "otel_port": "x"})
+	_check(not e.strict_privacy and e.otel_port == 4318, "wrong types in config.json are ignored")
+	var cfg = PyCompat.read_json(AppConfig.repo_root().path_join("config.json"))
+	_check(cfg is Dictionary and cfg.get("strict_privacy") == false and int(cfg.get("otel_port", 0)) == 4318, "config.json ships strict_privacy=false, otel_port=4318")
+	AppConfig.test_overrides = {"strict_privacy": true}
+	var s := AppConfig.load_default()
+	_check(s.strict_privacy and not s.session_usage and not s.auto_continue, "strict: no session %% (usage endpoint) and no auto-continue")
+	AppConfig.test_overrides = {}
+
+
+# ---------------------------------------------------------------- [4] strict runtime
+
+func _test_strict_runtime() -> void:
+	print("[4] Strict Privacy Mode: real Main, fake home full of agent data")
+	var home := _tmp.path_join("home")
+	var claude := home.path_join(".claude")
+	var log := claude.path_join("projects/C--work").path_join(SID + ".jsonl")
+	var now_ms := int(Time.get_unix_time_from_system() * 1000.0)
+	_write(log, _assistant_line("msg-0", 50000))
+	_write(claude.path_join("sessions/4242.json"), JSON.stringify({"pid": 4242, "sessionId": SID, "status": "waiting", "statusUpdatedAt": now_ms, "cwd": "C:/work"}))
+	_write(claude.path_join(".credentials.json"), JSON.stringify({"claudeAiOauth": {"accessToken": "fake-token", "expiresAt": now_ms + 3600000}}))
+	_write(home.path_join(".claude.json"), JSON.stringify({"oauthAccount": {"emailAddress": "nobody@example.com"}}))
+	_write(home.path_join(".claude2/projects/p/" + SID + ".jsonl"), _assistant_line("msg-x", 7000))
+	_write(home.path_join(".codex/sessions/2026/12/20/rollout.jsonl"), "{}\n")
+	_write(home.path_join(".grok/sessions/s.json"), "{}")
+	_write(home.path_join(".gemini/antigravity/conversations/c.pb"), "x")
+	_set_env(home)
+	var data := _tmp.path_join("data_strict")
+	DirAccess.make_dir_recursive_absolute(data)
+	_write(data.path_join("window.json"), JSON.stringify({"agents": {"claude": true, "codex": true, "grok": true, "antigravity": true},
+		"agents_picked": true, "starter_picked": true, "auto_continue": true}))
+	AppConfig._data_arg = data
+	AppConfig.test_overrides = {"strict_privacy": true, "otel_port": OTEL_PORT}
+	var before := _snapshot(home)
+
+	var main: Node = load("res://scenes/Main.tscn").instantiate()
+	get_root().add_child(main)
+	await _wait(0.5)
+	var engine: TokenEngine = main.engine
+	var start_raw: int = engine.state.lifetime_raw_tokens
+	_check(main.cfg.strict_privacy and engine.strict_privacy, "Main + engine are in Strict Privacy Mode")
+	_check(engine.watcher == null and engine.claude == null and engine.wsl == null, "no UsageWatcher, ClaudeStatus or WSL")
+	_check(engine.otel != null and engine.otel.listening and engine.otel.port == OTEL_PORT, "OtelReceiver listening on 127.0.0.1:%d" % OTEL_PORT)
+	_check(main._session == null, "no SessionUsage (no credentials read, no Anthropic request)")
+	_check(main._feed == null, "no ResetFeed")
+	_check(main._alt == null and main._coops.is_empty(), "no Codex / Grok / Antigravity / second-Claude hens (%d coops)" % main._coops.size())
+	_check(main._accounts.size() == 1 and String(main._accounts[0].service) == "claude" and bool(main._accounts[0].main), "accounts = the default Claude only (no folder scan)")
+	_check(not main.cfg.auto_continue and main._auto.retry_dir == "", "auto-continue off, no ~/.claude-auto-retry")
+
+	_append(log, _assistant_line("msg-1", 40000))   # a reply lands in the transcript while the game runs
+	before[log] = _snapshot(log.get_base_dir())[log]   # the test's own write is the only expected change
+	await _wait(3.0)
+	_check(engine.state.lifetime_raw_tokens == start_raw, "a new transcript line is NOT counted (%d -> %d)" % [start_raw, engine.state.lifetime_raw_tokens])
+	_check(engine._claude_all == "idle", "a \"waiting\" session file is NOT seen (hen state %s)" % engine._claude_all)
+	main._jump_to_waiting()
+	_check(main._jump_status == null, "\"?\" jump does not read ~/.claude/sessions")
+	main._refresh_ticket(true)
+	_check(main._ticket_local.is_empty(), "no reset ticket from ~/.claude.json")
+
+	var sent := await _post_otlp(OTEL_PORT, JSON.stringify({"resourceMetrics": [{"scopeMetrics": [{"metrics": [{"name": "claude_code.token.usage",
+		"sum": {"aggregationTemporality": 1, "dataPoints": [
+			{"asInt": "10000", "attributes": [{"key": "type", "value": {"stringValue": "input"}}, {"key": "model", "value": {"stringValue": "claude-otel-test"}}, {"key": "session.id", "value": {"stringValue": SID}}]},
+			{"asInt": "5000", "attributes": [{"key": "type", "value": {"stringValue": "output"}}, {"key": "model", "value": {"stringValue": "claude-otel-test"}}, {"key": "session.id", "value": {"stringValue": SID}}]}]}}]}]}]}))
+	var t0 := Time.get_ticks_msec()
+	while engine.state.lifetime_raw_tokens == start_raw and Time.get_ticks_msec() - t0 < 3000:
+		await process_frame
+	_check(sent == 200, "OTLP POST answered 200 (%d)" % sent)
+	_check(engine.state.lifetime_raw_tokens == start_raw + 15000, "OTel tokens counted: +15000 (%d)" % (engine.state.lifetime_raw_tokens - start_raw))
+	var after := _snapshot(home)
+	var changed: Array = []
+	for p in before.keys() + after.keys():
+		if not changed.has(p) and before.get(p) != after.get(p):
+			changed.append(p)
+	_check(changed.is_empty(), "the fake home is untouched apart from the test's own transcript line (changed: %s)" % [changed])
+	_check(not FileAccess.file_exists(claude.path_join("settings.json")), "~/.claude/settings.json never written")
+	engine.stop()
+	main.queue_free()
+	await process_frame
+	await process_frame
+	AppConfig.test_overrides = {}
+	AppConfig._data_arg = null
+	_restore_env()
+
+
+func _post_otlp(port: int, body: String) -> int:
+	var client := StreamPeerTCP.new()
+	if client.connect_to_host("127.0.0.1", port) != OK:
+		return -1
+	var t0 := Time.get_ticks_msec()
+	while client.get_status() == StreamPeerTCP.STATUS_CONNECTING and Time.get_ticks_msec() - t0 < 2000:
+		client.poll()
+		await process_frame
+	if client.get_status() != StreamPeerTCP.STATUS_CONNECTED:
+		return -1
+	var b := body.to_utf8_buffer()
+	var req := ("POST /v1/metrics HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % [port, b.size()]).to_utf8_buffer()
+	req.append_array(b)
+	client.put_data(req)
+	var got := PackedByteArray()
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 3000:
+		client.poll()
+		var n := client.get_available_bytes()
+		if n > 0:
+			var r: Array = client.get_data(n)
+			if int(r[0]) == OK:
+				got.append_array(r[1])
+		if OtelReceiver.find_header_end(got) >= 0:
+			break
+		await process_frame
+	client.disconnect_from_host()
+	var line := got.get_string_from_utf8().get_slice("\r\n", 0)
+	return line.get_slice(" ", 1).to_int() if line.begins_with("HTTP/") else -1
+
+
+# ---------------------------------------------------------------- [5] default mode
+
+func _test_default_no_otel() -> void:
+	print("[5] default mode never opens the OTel port")
+	var home := _tmp.path_join("home_default")
+	DirAccess.make_dir_recursive_absolute(home.path_join(".claude/projects"))
+	_set_env(home)
+	var data := _tmp.path_join("data_default")
+	DirAccess.make_dir_recursive_absolute(data)
+	var e := TokenEngine.new()
+	get_root().add_child(e)
+	e.start(data, false, AppConfig.repo_root())
+	_check(not e.strict_privacy and e.otel == null and e.watcher != null, "default mode: log watcher, no OtelReceiver")
+	_check(e.get_children().filter(func(n): return n is OtelReceiver).is_empty(), "default mode: no OtelReceiver node under the engine")
+	e.stop()
+	e.queue_free()
+	await process_frame
+	_restore_env()

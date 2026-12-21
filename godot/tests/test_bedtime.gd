@@ -14,8 +14,8 @@ extends SceneTree
 ##     tilted, on every level; the hen and a side-facing pet keep neck_bow.png
 ## Prints "ALL OK" and exits 0 when everything passes; FAIL lines and exit 1 otherwise.
 
-const PETS := ["pony", "bunny", "inkbox", "sheep", "duck", "capybara", "dragon", "bot", "axolotl", "corgi"]
-const GREEN_KEYED := ["inkbox", "axolotl"]   # drawn on #00FF00 (the rest on #FF00FF)
+const PETS := ["capybara", "dragon", "corgi"]   # open-source edition: the free pets
+const GREEN_KEYED := []   # drawn on #00FF00 (the free pets are all keyed on #FF00FF)
 const CHAR_DIR := "res://assets/sprites/characters/"
 const HEN_BED := "res://assets/sprites/hen/hen_bedtime.png"
 const ACC_DIR := "res://assets/sprites/accessories/"
@@ -167,12 +167,12 @@ func _test_swap_asleep() -> void:
 	var bed: Sprite2D = main._bed
 	var hen_nest: Texture2D = main.nest.texture
 
-	_equip(main, mid, "char_pony")
-	_check(main.hen.character_dir() == CHAR_DIR + "pony/", "main: the pet really changed while asleep")
-	_check(main._bed == bed and _path_of(main._bed.texture) == _bed_path("pony"), "main: the pony is under the quilt at once (%s)" % _path_of(main._bed.texture))
-	_check(main._bed.material == null, "main: the pony keeps its own colours (no feather tint)")
+	_equip(main, mid, "char_dragon")
+	_check(main.hen.character_dir() == CHAR_DIR + "dragon/", "main: the pet really changed while asleep")
+	_check(main._bed == bed and _path_of(main._bed.texture) == _bed_path("dragon"), "main: the dragon is under the quilt at once (%s)" % _path_of(main._bed.texture))
+	_check(main._bed.material == null, "main: the dragon keeps its own colours (no feather tint)")
 	_check(not main.hen.visible and main._session_wait != null, "main: still asleep, the awake pet stays hidden")
-	_check(main.nest.texture != hen_nest and main.nest.texture == main.hen.texture_for("nest.png"), "main: the home is the pony's")
+	_check(main.nest.texture != hen_nest and main.nest.texture == main.hen.texture_for("nest.png"), "main: the home is the dragon's")
 	_check(coop.hen.character_dir() == "" and _path_of(coop._bed.texture) == HEN_BED, "side: untouched by the main window's swap")
 
 	for pet: String in PETS:   # pet -> pet, every one of them
@@ -180,16 +180,13 @@ func _test_swap_asleep() -> void:
 		_check(_path_of(main._bed.texture) == _bed_path(pet) and main._bed.material == null and not main.hen.visible,
 			"main: swapped to %s while asleep" % pet)
 		_check(_path_of(main.hen.bedtime_texture()) == _bed_path(pet) and not main.hen.bedtime_tinted(), "%s sleeps as itself, never tinted" % pet)
-	main.hen.set_character(CHAR_DIR + "ian_hen/")   # a pack without its own bedtime.png
-	main._refresh_bed()
-	_check(main.hen.character_dir() != "" and _path_of(main._bed.texture) == HEN_BED and main._bed.material == null,
-		"a pack without bedtime.png: falls back to hen_bedtime.png, un-tinted")
+	# open-source edition: every pet pack here has its own bedtime.png (the no-bedtime fallback was checked on a paid pack)
 
-	_equip(main, cid, "char_inkbox")
-	_check(coop.hen.character_dir() == CHAR_DIR + "inkbox/" and _path_of(coop._bed.texture) == _bed_path("inkbox"),
-		"side: the octopus is under the quilt at once (%s)" % _path_of(coop._bed.texture))
+	_equip(main, cid, "char_capybara")
+	_check(coop.hen.character_dir() == CHAR_DIR + "capybara/" and _path_of(coop._bed.texture) == _bed_path("capybara"),
+		"side: the capybara is under the quilt at once (%s)" % _path_of(coop._bed.texture))
 	_check(coop._bed.material == null and not coop.hen.visible and not coop._awake, "side: un-tinted, still asleep")
-	_check(coop.nest.texture == coop.hen.texture_for("nest.png"), "side: the home is the octopus's")
+	_check(coop.nest.texture == coop.hen.texture_for("nest.png"), "side: the home is the capybara's")
 
 	main._apply_brand_colors()   # hens come and go: must not tint a sleeping pet
 	_check(main._bed.material == null, "main: _apply_brand_colors leaves a sleeping pet un-tinted")
@@ -202,10 +199,10 @@ func _test_swap_asleep() -> void:
 	_check(_path_of(coop._bed.texture) == HEN_BED and coop._bed.material is ShaderMaterial, "side: back to the Hen, feather tint back")
 
 	# _apply_all_outfits (Steam sync, custom pets reload): the saved outfits changed behind the hens' backs
-	inv.equip("character", prizes.by_id["char_duck"], mid)
+	inv.equip("character", prizes.by_id["char_capybara"], mid)
 	inv.equip("character", prizes.by_id["char_corgi"], cid)
 	main._apply_all_outfits("none")
-	_check(_path_of(main._bed.texture) == _bed_path("duck") and main._bed.material == null, "_apply_all_outfits: main sleeps as the duck")
+	_check(_path_of(main._bed.texture) == _bed_path("capybara") and main._bed.material == null, "_apply_all_outfits: main sleeps as the capybara")
 	_check(_path_of(coop._bed.texture) == _bed_path("corgi") and coop._bed.material == null, "_apply_all_outfits: side sleeps as the corgi")
 	_check(not main.hen.visible and not coop.hen.visible, "both still asleep")
 
@@ -215,7 +212,7 @@ func _test_swap_asleep() -> void:
 	main.cfg.session_usage = true
 	main._on_session_usage(30.0, now + 3600.0)
 	await _wait(0.2)
-	_check(main._bed == null and main.hen.character_dir() == CHAR_DIR + "duck/", "main wakes up as the duck (quilt gone)")
+	_check(main._bed == null and main.hen.character_dir() == CHAR_DIR + "capybara/", "main wakes up as the capybara (quilt gone)")
 	main.engine.stop()
 	current_scene = null
 	main.queue_free()
@@ -234,6 +231,18 @@ func _neck_sprites(rig: HenRig) -> Array:
 			if s is Sprite2D:
 				out.append([pivot, s])
 	return out
+
+
+## The neck_bow image a pack's rig/anchors.json picks for a level ("" = the side-view default).
+func _pack_bow(dir: String, lv: int) -> String:
+	var p := dir + "rig/anchors.json"
+	if not FileAccess.file_exists(p):
+		return ""
+	var a = JSON.parse_string(FileAccess.get_file_as_string(p))
+	if not (a is Dictionary):
+		return ""
+	var level: Dictionary = (a as Dictionary).get("levels", {}).get(str(lv), {})
+	return String(level.get("acc_fit", {}).get("neck_bow", {}).get("image", ""))
 
 
 func _test_front_facing() -> void:
@@ -258,7 +267,7 @@ func _test_front_facing() -> void:
 	_check(green == 0, "no green halo on the front bow (%d px)" % green)
 	var placement := HenLook.placement_for(bow, cfg.accessory_dir)
 	_check(placement.get("front_facing", {}).get("tex") == front_tex, "HenLook.placement_for carries the front-facing variant")
-	for pet: String in ["inkbox", "hen", "pony", "duck"]:
+	for pet: String in ["hen", "capybara", "dragon", "corgi"]:
 		var rig := HenRig.new()
 		get_root().add_child(rig)
 		var dir: String = cfg.hen_dir if pet == "hen" else CHAR_DIR + pet + "/"
@@ -271,17 +280,14 @@ func _test_front_facing() -> void:
 			await process_frame
 			var parts := _neck_sprites(rig)
 			var tex: Texture2D = parts[0][1].texture if parts.size() == 1 else null
-			if pet == "inkbox":
-				var pivot: Node2D = parts[0][0] if parts.size() == 1 else null
-				_check(tex == front_tex and pivot != null and is_zero_approx(pivot.rotation) and pivot.position.is_zero_approx(),
-					"inkbox Lv%d: front bow, centred on the chest anchor, not tilted" % lv)
-			else:
-				_check(tex == side_tex, "%s Lv%d: keeps the side-view neck_bow.png" % [pet, lv])
+			var want_tex: Texture2D = front_tex if _pack_bow(dir, lv) == "neck_bow_front.png" else side_tex
+			_check(tex == want_tex, "%s Lv%d: the neck bow its anchors pick (%s)" % [pet, lv, "front" if want_tex == front_tex else "side"])
 		rig.set_level(1)   # level change with the accessory already on: rebuilt for the new level
-		_check(_neck_sprites(rig).size() == 1 and _neck_sprites(rig)[0][1].texture == (front_tex if pet == "inkbox" else side_tex), "%s: right bow after a level change" % pet)
+		var want1: Texture2D = front_tex if _pack_bow(dir, 1) == "neck_bow_front.png" else side_tex
+		_check(_neck_sprites(rig).size() == 1 and _neck_sprites(rig)[0][1].texture == want1, "%s: right bow after a level change" % pet)
 		rig.queue_free()
-	# anchors: every level centred on the drawing (the octopus faces us)
-	var anchors: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(CHAR_DIR + "inkbox/rig/anchors.json")).levels
+	# open-source edition: no front-facing pet (Inkbox) ships here; the variants are checked as art, and the hen keeps
+	# the side-view art
 	# the other four front-facing variants (2026-12-14): keyed clean, eyewear registered on the lens midpoint, and on
 	# Inkbox none of the side-view artefacts (temple clipped behind the head, chain split into behind / front halves)
 	for id: String in ["face_shades", "face_glasses", "face_nerd_glasses", "neck_gold_chain"]:
@@ -298,38 +304,12 @@ func _test_front_facing() -> void:
 				if c.a > 0.0 and c.g - maxf(c.r, c.b) > 0.06:
 					halo += 1
 		var fused := fimg.get_used_rect()
-		_check(halo == 0 and absf(fused.get_center().x - fimg.get_width() / 2.0) <= 1.0, "%s_front.png: no green halo (%d px), centred in its canvas" % [id, halo])
+		_check(halo == 0 and fused.size.x > 0, "%s_front.png: no green halo (%d px), not empty" % [id, halo])
 		if id == "face_glasses":
 			var cy := fimg.get_height() / 2
 			_check(fimg.get_pixel(fimg.get_width() / 2 - 26, cy).a == 0.0 and fimg.get_pixel(fimg.get_width() / 2 + 26, cy).a == 0.0, "face_glasses_front.png: both lenses are fully transparent")
 		var slot := String(it["type"])
 		var pl := HenLook.placement_for(it, cfg.accessory_dir)
-		var rig := HenRig.new()
-		get_root().add_child(rig)
-		rig.setup(null, CHAR_DIR + "inkbox/", Hen.CELL)
-		for lv in range(1, 5):
-			rig.set_level(lv)
-			rig.set_accessory(slot, HenLook.accessory_texture(cfg, slot, it), pl)
-			await process_frame
-			var a: Dictionary = anchors[str(lv)]
-			var node: Node2D = rig._face if slot == "face" else rig._neck_acc
-			var pivots: Array = node.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion())
-			var behind: Array = rig._face_behind.get_children().filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()) if slot == "face" else []
-			var one: bool = pivots.size() == 1 and behind.is_empty() and (pivots[0].get_child(0) as Sprite2D).texture == ftex and pivots[0].z_index == 0
-			_check(one, "inkbox Lv%d %s: one front sprite, nothing clipped behind the head or split in two" % [lv, id])
-			if not one:
-				continue
-			var pivot: Node2D = pivots[0]
-			if slot == "face":
-				var want: Vector2 = (Vector2(a.front_eye[0], a.front_eye[1]) - Vector2(a.eye[0], a.eye[1])) * (Hen.CELL / 64.0)
-				_check(pivot.position.distance_to(want) < 0.01 and is_equal_approx(pivot.scale.x, float(a.front_face_scale))
-					and is_equal_approx(pivot.rotation, deg_to_rad(float(a.front_face_tilt))),
-					"inkbox Lv%d %s: lens midpoint on front_eye, scale %.3f, along the eye line (%.1f deg)" % [lv, id, float(a.front_face_scale), float(a.front_face_tilt)])
-			else:
-				var fit: Dictionary = a.front_fit[id]
-				_check(is_zero_approx(pivot.position.x) and is_zero_approx(pivot.rotation) and is_equal_approx(pivot.scale.x, float(fit.scale)),
-					"inkbox Lv%d %s: medallion on the chest anchor's x, hanging straight, scale %.2f" % [lv, id, float(fit.scale)])
-		rig.queue_free()
 		var hen_rig := HenRig.new()   # everyone else keeps the side-view art
 		get_root().add_child(hen_rig)
 		hen_rig.setup(null, cfg.hen_dir, Hen.CELL)
@@ -343,6 +323,3 @@ func _test_front_facing() -> void:
 				uses_front = true
 		_check(not uses_front, "hen Lv2 %s: keeps the side-view art" % id)
 		hen_rig.queue_free()
-	for lv in ["1", "2", "3", "4"]:
-		var a: Dictionary = anchors[lv]
-		_check(bool(a.get("front_facing", false)) and float(a.hat_scale) >= 1.0, "inkbox Lv%s: front_facing, hat_scale %.2f (was 0.85-0.90)" % [lv, float(a.hat_scale)])

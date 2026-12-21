@@ -122,8 +122,7 @@ func _test_pure() -> void:
 func _test_pet_name() -> void:
 	_check(ShareCard.pet_name(_prizes, "") == ShareCard.HEN_NAME and ShareCard.pet_name(_prizes, "char_nope") == ShareCard.HEN_NAME
 		and ShareCard.pet_name(null, "char_duck") == ShareCard.HEN_NAME, "卡上的名字：預設母雞（沒裝角色、表裡沒有的 id）= 金蛋母雞")
-	var want := {"char_capybara": "Capybara", "char_dragon": "Mini Dragon", "char_duck": "Duck", "char_sheep": "Little Lamb", "char_pony": "Pony",
-		"char_bunny": "White Bunny", "char_inkbox": "Inkbox Octopus"}
+	var want := {"char_capybara": "Capybara", "char_dragon": "Mini Dragon", "char_corgi": "Corgi"}   # open-source edition: the free pets
 	Lang.apply("en")
 	for id in want:
 		_check(Lang.t(ShareCard.pet_name(_prizes, id)) == want[id], "卡上的名字：%s → %s（%s）" % [id, want[id], Lang.t(ShareCard.pet_name(_prizes, id))])

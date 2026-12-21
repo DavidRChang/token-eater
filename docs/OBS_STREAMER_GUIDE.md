@@ -11,5 +11,9 @@ Turn your AI coding stream (Twitch, YouTube Live, Kick, X) into a cozy interacti
 1. Open the Token Eater Dashboard → **Pets** tab → **Import Custom Pet (`.png` / `.zip`)**.
 2. Drop in your streamer mascot PNG (transparent background) — Token Eater automatically animates it eating coins as your AI agent burns tokens!
 
-## 3. Want a Custom 4-Stage Chonk Mascot?
+## 3. Streaming with Strict Privacy Mode
+Showing your desktop on stream? Strict Privacy Mode (`--strict-privacy`, see [PRIVACY.md](PRIVACY.md)) feeds the pet
+from Claude Code's local OpenTelemetry instead of reading any files.
+
+## 4. Want a Custom 4-Stage Chonk Mascot?
 Need a bespoke animated mascot (4 chonk stages + walk cycle + sleeping quilt + orbiting subagent babies) for your channel? Reach out to **Chang Brothers Games**!

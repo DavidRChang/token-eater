@@ -49,8 +49,8 @@ func _run() -> void:
 	var party: Dictionary = prizes.by_id["hat_party"]
 	var shades: Dictionary = prizes.by_id["face_shades"]
 	var bow: Dictionary = prizes.by_id["neck_bow"]
-	var pony: Dictionary = prizes.by_id["char_pony"]
-	var bunny: Dictionary = prizes.by_id["char_bunny"]
+	var pony: Dictionary = prizes.by_id["char_corgi"]
+	var bunny: Dictionary = prizes.by_id["char_dragon"]   # open-source edition: a second free pet
 
 	print("[1] 每個帳號一套")
 	var path := _tmp.path_join("inventory.json")
@@ -142,29 +142,29 @@ func _run() -> void:
 	print("[3] 寵物解鎖了每隻都能用")
 	var p := Inventory.new("")
 	p.set_accounts([A, B, C], A, prizes)
-	p.items = {"char_pony": 1, "hat_party": 1}
+	p.items = {"char_corgi": 1, "hat_party": 1}
 	_check(p.equip("character", pony, A) and p.equip("character", pony, B) and p.equip("character", pony, C), "1 隻小馬：A、B、C 都能用")
-	_check(p.outfit_of(A).character == "char_pony" and p.outfit_of(B).character == "char_pony" and p.can_wear(pony, C), "三隻都是小馬")
+	_check(p.outfit_of(A).character == "char_corgi" and p.outfit_of(B).character == "char_corgi" and p.can_wear(pony, C), "三隻都是小馬")
 	_check(not p.can_wear(bunny, A) and not p.equip("character", bunny, B), "沒解鎖的白兔不能用")
-	_check(not p.can_add_to_craft(prizes, [], "char_pony"), "寵物不能合成")
-	_check(not p.enforce_copies(prizes) and p.outfit_of(C).character == "char_pony", "件數檢查不會把寵物卸下")
+	_check(not p.can_add_to_craft(prizes, [], "char_corgi"), "寵物不能合成")
+	_check(not p.enforce_copies(prizes) and p.outfit_of(C).character == "char_corgi", "件數檢查不會把寵物卸下")
 	p.unequip("character", B)
-	_check(p.outfit_of(B).character == "" and p.outfit_of(A).character == "char_pony", "B 換回母雞：A 還是小馬")
+	_check(p.outfit_of(B).character == "" and p.outfit_of(A).character == "char_corgi", "B 換回母雞：A 還是小馬")
 
 	print("[4] 收藏變少：多穿的卸下，預設帳號優先留著")
 	var t := Inventory.new("")
 	t.set_accounts([B, A, C], A, prizes)   # A 是預設帳號，不管排第幾
-	t.items = {"hat_wizard": 3, "face_shades": 1, "char_pony": 1}
+	t.items = {"hat_wizard": 3, "face_shades": 1, "char_corgi": 1}
 	t.equip("hat", wizard, A)
 	t.equip("hat", wizard, B)
 	t.equip("hat", wizard, C)
 	t.equip("face", shades, B)
 	t.equip("character", pony, C)
-	_check(t.sync_counts({"hat_wizard": 2, "face_shades": 1, "char_pony": 1}, prizes) and t.outfit_of(A).hat == "hat_wizard" and t.outfit_of(B).hat == "hat_wizard"
+	_check(t.sync_counts({"hat_wizard": 2, "face_shades": 1, "char_corgi": 1}, prizes) and t.outfit_of(A).hat == "hat_wizard" and t.outfit_of(B).hat == "hat_wizard"
 		and t.outfit_of(C).hat == "", "3 → 2 頂：最後那隻（C）卸下，A、B 留著")
-	_check(t.sync_counts({"hat_wizard": 1, "face_shades": 1, "char_pony": 1}, prizes) and t.outfit_of(A).hat == "hat_wizard" and t.outfit_of(B).hat == ""
+	_check(t.sync_counts({"hat_wizard": 1, "face_shades": 1, "char_corgi": 1}, prizes) and t.outfit_of(A).hat == "hat_wizard" and t.outfit_of(B).hat == ""
 		and t.outfit_of(B).face == "face_shades", "2 → 1 頂：預設帳號 A 留著，B 卸下（B 的墨鏡不動）")
-	_check(t.sync_counts({"hat_wizard": 1, "char_pony": 1}, prizes) and t.outfit_of(B).face == "" and t.outfit_of(C).character == "char_pony",
+	_check(t.sync_counts({"hat_wizard": 1, "char_corgi": 1}, prizes) and t.outfit_of(B).face == "" and t.outfit_of(C).character == "char_corgi",
 		"墨鏡沒了：B 卸下；小馬還在")
 	_check(t.sync_counts({"hat_wizard": 1}, prizes) and t.outfit_of(C).character == "" and t.equipped.hat == "hat_wizard", "小馬沒了：C 換回母雞")
 	_check(t.sync_counts({}, prizes) and t.equipped.hat == "" and t.worn_count("hat_wizard") == 0, "全沒了：都卸下")
@@ -190,7 +190,7 @@ func _run() -> void:
 	var pony_dir := PrizeTable.character_dir(pony)
 	var look := Inventory.new("")
 	look.set_accounts([A, B], A, prizes)
-	look.items = {"char_pony": 1, "hat_wizard": 1, "face_shades": 1}
+	look.items = {"char_corgi": 1, "hat_wizard": 1, "face_shades": 1}
 	look.equip("hat", wizard, B)
 	coop.apply_outfit(look.outfit_of(B), prizes)
 	_check(coop.hen.character_dir() == "" and coop._shown.hat == "hat_wizard" and coop.hen.feather().a > 0.0 and coop.nest.texture == hen_nest,
@@ -200,10 +200,10 @@ func _run() -> void:
 	_check(coop.hen.character_dir() == pony_dir, "換成小馬：角色包換了")
 	_check(coop.nest.texture != hen_nest and coop.nest.texture.resource_path.begins_with(pony_dir) and coop.nest_front.texture.resource_path.begins_with(pony_dir)
 		and not coop.nest_front.region_enabled, "小馬的家（nest.png / nest_front.png 用角色包的）")
-	_check(coop._shown.hat == "" and look.outfit_of(B).hat == "hat_wizard", "小馬標 accessories: false：帽子還裝著但不畫")
+	_check(bool(pony.get("accessories", true)) and coop._shown.hat == "hat_wizard" and look.outfit_of(B).hat == "hat_wizard", "corgi wears accessories: the wizard hat is drawn on it (open-source edition has no accessories:false pet)")
 	_check(coop.hen.feather().a == 0.0, "角色包不染羽毛")
 	var pv := HenLook.look_of(cfg, prizes, look.outfit_of(B), coop.hen)
-	_check(String(pv.get("dir", "")) == pony_dir and (pv.acc as Dictionary).is_empty(), "小預覽／分享卡的樣子：小馬的骨架、沒有配件")
+	_check(String(pv.get("dir", "")) == pony_dir and (pv.acc as Dictionary).has("hat"), "preview / share card: the corgi's rig with its hat")
 	coop.apply_outfit(look.outfit_of(A), prizes)   # 另一個帳號那套（空的）= 母雞
 	_check(coop.hen.character_dir() == "" and coop.nest.texture == hen_nest and coop._shown.hat == "" and coop.hen.feather().a > 0.0, "換回母雞：窩、羽毛色回來，沒戴帽子")
 	look.unequip("character", B)
@@ -220,7 +220,7 @@ func _run() -> void:
 	print("[6] 收藏頁：幫誰換裝")
 	var d := Inventory.new("")
 	d.set_accounts([A, B], A, prizes)
-	d.items = {"hat_wizard": 1, "hat_party": 2, "char_pony": 1}
+	d.items = {"hat_wizard": 1, "hat_party": 2, "char_corgi": 1}
 	d.equip("hat", wizard, A)
 	d.equip("hat", party, A)   # 換成派對帽：巫師帽空出來
 	d.equip("hat", wizard, B)
@@ -262,14 +262,14 @@ func _run() -> void:
 	var asked: Array = []
 	dash.equip_requested.connect(func(slot: String, it: Dictionary) -> void: asked.append([slot, String(it.id)]))
 	dash._on_pet(pony)
-	_check(asked == [["character", "char_pony"]], "寵物頁點小馬：發 equip_requested（Main 換的是選的那隻）")
+	_check(asked == [["character", "char_corgi"]], "寵物頁點小馬：發 equip_requested（Main 換的是選的那隻）")
 	d.equip("character", pony, B)
 	asked.clear()
 	dash._on_pet(pony)
 	_check(asked.is_empty(), "B 已經是小馬：再點沒事")
 	dash.set_hens(hens, A)
 	dash._on_pet(pony)
-	_check(asked == [["character", "char_pony"]], "切到 A：A 還是母雞，點小馬照發（寵物每隻都能用）")
+	_check(asked == [["character", "char_corgi"]], "切到 A：A 還是母雞，點小馬照發（寵物每隻都能用）")
 	dash.queue_free()
 	await process_frame
 

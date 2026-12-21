@@ -55,7 +55,7 @@ func setup(c: AppConfig, cs: ClaudeStatus, data: String) -> void:
 	cfg = c
 	claude = cs
 	data_dir = data
-	if OS.get_name() == "macOS" or OS.get_name() == "Linux":
+	if (OS.get_name() == "macOS" or OS.get_name() == "Linux") and not c.strict_privacy:   # Strict Privacy Mode: no ~/.claude-auto-retry
 		var home := OS.get_environment("HOME")
 		if home != "":
 			retry_dir = home.path_join(".claude-auto-retry").path_join("status")

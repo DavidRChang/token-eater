@@ -1,14 +1,14 @@
 class_name ResetFeed
 extends Node
 ## 免費重置券的清單（2026-11-23 David：到期日要自動、玩家什麼都不用做）：Anthropic 現在送哪些券、給哪些方案、幾點到期，
-## 放在我們自己網站上的一個公開 JSON（repo 根的 reset_offers.json，tools/publish_reset_offers.py 發佈）。
+## 開源版：只讀 repo 根的 reset_offers.json（打包進 bundle），不從任何網站下載。
 ## 啟動先用上次下載存的（data_dir/reset_offers_cache.json），沒有就用遊戲裡附的那份（bundle 的 reset_offers.json）；
 ## 接著下載最新的，之後每 EVERY_SEC（± JITTER_SEC）一次。只是下載一個公開檔案：不帶任何帳號資料（零帳號風險，Daniel 11-22）。
 ## ETag 沒變伺服器回 304；下載失敗就繼續用手上那份。
 
 signal offers_changed(offers: Array)   # parse 過的清單（見 parse）；內容有變才發
 
-const URL := "https://changbrothersgames-items.web.app/reset_offers.json"
+const URL := ""   # open-source edition: no download; only the bundled reset_offers.json is read
 const EVERY_SEC := 6.0 * 3600.0
 const JITTER_SEC := 1800.0
 const RETRY_SEC := 600.0   # 下載失敗：10 分鐘後再試
@@ -42,6 +42,8 @@ func start(cache_path: String, bundled_path: String) -> void:
 
 
 func _fetch() -> void:
+	if URL == "":
+		return   # open-source edition: the feed is offline (nothing is requested)
 	var headers := PackedStringArray(["User-Agent: TokenEater"])
 	if _etag != "":
 		headers.append("If-None-Match: " + _etag)

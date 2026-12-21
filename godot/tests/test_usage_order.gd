@@ -361,7 +361,7 @@ func _test_walk(main: Node) -> void:
 	_check(main._walk == null and main._slide.is_empty(), "走到一半被拖：直接到位")
 
 	print("[14] 角色包：小馬、白兔、章魚、小綿羊、小鴨鴨、水豚、小飛龍有走路圖（自己走）；沒有走路圖的角色包照舊整排滑")
-	for id in ["pony", "bunny", "inkbox", "sheep", "duck", "capybara", "dragon", "bot", "axolotl", "corgi"]:
+	for id in ["capybara", "dragon", "corgi"]:
 		var dir: String = main.cfg.characters_dir + id + "/"
 		var pack: Dictionary = HenWalkSwap.load_art(dir, true)
 		var good := not pack.is_empty() and bool(pack.pack) and (pack.stand_sit as Dictionary).is_empty()
@@ -415,7 +415,7 @@ func _test_walk(main: Node) -> void:
 		_check(moved.size() == 1 and moved[0].hen.character_dir() == "", "%s 的帳號換回母雞" % id)
 	var feathered := {"level": 1, "px": 0.75, "feather": Color(0.9, 0.5, 0.2, 1.0), "from": Vector2(100, 396), "to": Vector2(300, 398),
 		"line_from": Vector2(100, 400), "line_to": Vector2(300, 400)}
-	var pony_art: Dictionary = HenWalkSwap.load_art(main.cfg.characters_dir + "pony/", true)
+	var pony_art: Dictionary = HenWalkSwap.load_art(main.cfg.characters_dir + "capybara/", true)
 	var mixed := HenWalkSwap.new()
 	var with_pack := feathered.duplicate()
 	with_pack.art = pony_art
@@ -424,32 +424,7 @@ func _test_walk(main: Node) -> void:
 		"混著走：雞套羽毛換色、角色包不套，各用各的圖")
 	mixed.free()
 
-	var bare: String = main.cfg.characters_dir + "ian_hen/"   # 有 rig、沒有走路圖（原本用 test_hen：那包不進 git，別的工作資料夾沒有）
-	_check(HenWalkSwap.load_art(bare, true).is_empty() and not HenWalkSwap.has_art(bare, true), "ian_hen：沒有走路圖")
-	var bare_inv: Inventory = main.source.inventory
-	var bare_acct := String(main._main_acct.id)
-	var bare_item := {"id": "char_ian_hen", "name": "Ian 的雞", "rarity": "common", "type": "character", "dir": "ian_hen", "image": "char_ian_hen.png"}
-	main.source.prizes.items.append(bare_item)   # 2026-12-13：Ian 的雞不在 prizes.json 了（圖還在），測試自己加回目錄
-	main.source.prizes.by_id["char_ian_hen"] = bare_item
-	bare_inv.items["char_ian_hen"] = 1
-	bare_inv.equip("character", bare_item, bare_acct)
-	main._apply_outfit_of(bare_acct, "none")
-	_check(await _until(func(): return main._slide.is_empty() and main._line().all(func(m): return m == main or m.hen.can_walk()), 8.0), "其他隻都走得了")
-	_check(main.hen.character_dir() == bare and not main.hen.can_walk(), "主視窗那隻換成沒有走路圖的角色包：走不了")
-	line = main._line()
-	var c1: CoopHen = line[1]
-	await _until(func(): return c1._drawn, 2.0)
-	var at := c1.spot()
-	main._start_slide([line[1], line[0], line[2]])
-	_check(main._walk == null and not main._slide.is_empty() and not main.hen.walk_hidden() and not c1.hen.walk_hidden(), "沒開走路的視窗：整排滑")
-	await _wait(0.25)
-	_check(not main._slide.is_empty() and is_instance_valid(c1) and c1.spot() != at, "視窗真的在滑")
-	await _until(func(): return main._slide.is_empty(), 3.0)
-	_check(main._slide.is_empty() and main._walk == null, "滑完")
-	_check(main.hen.character_dir() == "" and main._coops[0].hen.character_dir() == bare and String(main._coops[0].account.id) == bare_acct,
-		"整排滑完也一樣：寵物跟著帳號到左邊")
-	bare_inv.unequip("character", bare_acct)
-	main._apply_outfit_of(bare_acct, "none")
+	print("  (open-source edition: no pet pack without walk art ships here; the whole-row slide is checked with walk_swap off below)")
 	main.walk_swap = false
 	_check(await _walkable(main), "每隻都走得了")
 	line = main._line()
@@ -510,14 +485,14 @@ func _test_nest_morph(main: Node) -> void:
 	main.auto_order = false   # 這一段自己指定怎麼換：不要被「照 % 排回去」插進來
 	var base: Vector2 = Vector2.ONE * main.NEST_SCALE / Hen.K
 	var hen_dir: String = main.cfg.hen_dir
-	var sheep_dir: String = main.cfg.characters_dir + "sheep/"
+	var sheep_dir: String = main.cfg.characters_dir + "corgi/"
 	var settle := HenWalkSwap.STAND_SEC + NestMorph.TOTAL
 	_check(settle < HenWalkSwap.STAND_SEC + HenWalkSwap.WALK_SEC - 0.3 and is_equal_approx(NestMorph.TOTAL, 0.32),
 		"變完（%.2f 秒）離開始坐下（%.2f 秒）還很久" % [settle, HenWalkSwap.STAND_SEC + HenWalkSwap.WALK_SEC])
 
 	# --- 家不一樣：小綿羊（主視窗）跟母雞（旁邊）換 ---
 	var sheep_acct := String(main._main_acct.id)
-	_wear(main, sheep_acct, "char_sheep")
+	_wear(main, sheep_acct, "char_corgi")
 	_check(await _walkable(main), "每隻都走得了")
 	var line: Array = main._line()
 	var side: CoopHen = line[1]
@@ -583,7 +558,7 @@ func _test_nest_morph(main: Node) -> void:
 
 	# --- 變到一半被打斷 ---
 	var acct2 := String(main._main_acct.id)
-	_wear(main, acct2, "char_sheep")
+	_wear(main, acct2, "char_corgi")
 	_check(await _walkable(main), "每隻都走得了")
 	line = main._line()
 	main._start_slide([line[1], line[0], line[2]])

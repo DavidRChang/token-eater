@@ -1,6 +1,6 @@
 extends SceneTree
 ## 除錯：Dashboard 的寵物頁（2026-12-07 寵物解鎖制，Boss 交接單 inkbox-blue-and-pet-unlock）存成 PNG，不碰玩家存檔。要開視窗，不能 --headless：
-##   godot --path godot -s res://tests/shot_pets.gd -- <輸出檔.png> [--lang=en|zh|ja|ko] [--ui-scale=2] [--unlock=char_ian_hen]
+##   godot --path godot -s res://tests/shot_pets.gd -- <輸出檔.png> [--lang=en|zh|ja|ko] [--ui-scale=2] [--unlock=char_dragon]
 ## --unlock=<id>：多解鎖一隻、標 NEW（看署名、NEW 標籤、分頁小紅點）。
 ## 假收藏庫：章魚解鎖、穿在身上（使用中）；Ian 的雞、小馬沒解鎖（剪影）；幾頂帽子、一件沒點過的（收藏分頁的小紅點）。
 ## 存一張左右並排的圖：左 = 收藏頁（只有帽子、頸部，沒有寵物），右 = 寵物頁。另外存 <檔名>_inv.png、<檔名>_pets.png 單張。
@@ -34,9 +34,9 @@ func _run() -> void:
 	var cfg := AppConfig.load_default()
 	var prizes := PrizeTable.new(AppConfig.repo_root().path_join("prizes.json"))
 	var inv := Inventory.new("")
-	inv.items = {"char_inkbox": 1, "hat_party": 2, "hat_wizard": 1, "face_shades": 1, "neck_bow": 1, "hat_pirate": 1, "hat_propeller": 3}
+	inv.items = {"char_capybara": 1, "hat_party": 2, "hat_wizard": 1, "face_shades": 1, "neck_bow": 1, "hat_pirate": 1, "hat_propeller": 3}
 	inv.equipped = Inventory._empty_equipped()
-	inv.equipped["character"] = "char_inkbox"
+	inv.equipped["character"] = "char_capybara"
 	inv.equipped["hat"] = "hat_party"
 	inv.unseen = {"hat_wizard": true}
 	if _unlock != "":

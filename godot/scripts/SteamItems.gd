@@ -31,7 +31,8 @@ static func app_id() -> int:
 ## rule) - local test runs of a packaged build put one there; tools/build_steam.py refuses to ship one.
 ## Must run before steamInitEx: GodotSteam sets SteamAppId for its own init, which would make Steam think we were launched by it.
 static func relaunch_through_steam() -> bool:
-	return false   # Open-source edition: zero Steam DRM
+	var steam = Engine.get_singleton("Steam") if Engine.has_singleton("Steam") else null
+	return relaunch_needed(steam, AppConfig.shipped(), app_id())
 
 
 ## The rule, without the engine (tests give a fake Steam and say whether this is a shipped build).

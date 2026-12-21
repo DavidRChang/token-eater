@@ -1,17 +1,83 @@
-# Privacy & Security Architecture
+# Privacy & Security — Token Eater (Open Source Edition)
 
-Token Eater is built for developers who care deeply about local privacy.
+This page lists **everything** the open-source edition reads, runs, opens and sends. Every item points at the script
+that does it (all under `godot/scripts/`), so you can check it yourself. There are two modes:
 
-## Guarantee
-- **Zero telemetry / zero analytics:** No usage data, prompts, filenames, or code are ever sent to our servers.
-- **100% open-source & auditable:** Every line of file-watching and OTel code lives in `godot/scripts/`.
+- **Default Mode** — zero setup: reads your AI agents' local usage logs.
+- **Strict Privacy Mode** — `--strict-privacy` or `"strict_privacy": true` in `config.json`: reads nothing under
+  `~/.claude` or any other agent's folder; Claude Code pushes token counts to a local OpenTelemetry listener instead.
 
-## Two Ways to Feed Token Counts
+## In both modes
 
-### Mode 1: Strict Privacy Mode (Recommended for Security-First Devs)
-Launch with `--strict-privacy` (or set `"strict_privacy": true` in `config.json`).
-- **Files touched:** **ZERO.** Token Eater does not open `~/.claude/projects/` and does not spawn WSL/PowerShell.
-- **How it works:** `godot/scripts/OtelReceiver.gd` binds a local HTTP listener strictly on `127.0.0.1:4318` and parses only `claude_code.token.usage` numeric counters pushed by Claude Code's native OpenTelemetry exporter.
+- **No analytics, no telemetry, no Steamworks.** `Telemetry.gd` and `AbTest.gd` are no-op stubs in this edition and
+  there is no GodotSteam addon.
+- **Nothing is ever sent to Chang Brothers Games.** The reset-offer feed download is disabled (`ResetFeed.URL` is
+  empty); only the `reset_offers.json` that ships with the game is read.
+- **Prompts, code and message text are never stored or sent.** When a log line is parsed, only its token counts,
+  model name, session id, request/message id and timestamp are used, in memory.
+- **What Token Eater writes:** its own data folder only — the repository root when run from source, or the
+  `Token Eater Open` user-data folder in an exported build (Windows `%APPDATA%\Token Eater Open`, macOS
+  `~/Library/Application Support/Token Eater Open`, Linux `~/.local/share/Token Eater Open`). That holds progress
+  (`state.json`, `inventory.json`, `pet_bonds.json`, `daily_burn.json`, `window.json`) and two local logs,
+  `events.jsonl` and `token_samples.jsonl`, which record token counts, model names and times. Share cards you save go
+  to `Pictures/Token Eater/`. Custom pets you import are copied into `custom_pets/`.
+- **Local ports:** `127.0.0.1:47231` (TCP) so only one copy runs at a time (`SingleCopy.gd`); in Strict Privacy Mode
+  also `127.0.0.1:<otel_port>` (below). Nothing listens on other interfaces.
+- **Helper processes:**
+  - Windows: a hidden PowerShell runs `tools/win_passthrough.ps1` (`WinPassthrough.gd`; an exported build copies the
+    bundled script to its user-data folder first). It makes the pet window click-through and keeps windows on top.
+    In Default Mode, clicking the hen's "?" also has it list running processes and window titles to bring the
+    waiting Claude terminal to the front. It reads no files and makes no network connections. If the script is
+    missing, the game runs without click-through.
+  - When you copy a share card: PowerShell (Windows) puts the image on the clipboard; on macOS `open -R` shows it in
+    Finder (`ShareCard.gd`).
+  - Links (for example Claude's usage settings page) open in your browser only when you click them.
 
-### Mode 2: Zero-Setup Local Log Mode (Default)
-- `godot/scripts/UsageWatcher.gd` reads only the numeric `usage` token counters from local session files and immediately discards all other fields. Nothing is stored or transmitted.
+## Default Mode — what is read
+
+| What | Read by | Why |
+| --- | --- | --- |
+| `~/.claude/projects/**/*.jsonl` (or `$CLAUDE_CONFIG_DIR/projects`) | `UsageWatcher.gd` via `TokenEngine.gd` | Token counts of Claude Code replies. Lines are parsed as JSON in memory. Files are read from where reading stopped; a session that becomes active is read from its start (new lines are what count). |
+| `~/.claude/sessions/<pid>.json` and subagent metadata | `ClaudeStatus.gd` | Busy / waiting / idle state (the thinking bubble, the "?"), number of parallel sessions and subagents. |
+| `~/.claude/.credentials.json` (macOS: the Keychain item `Claude Code-credentials` via `/usr/bin/security`) | `SessionUsage.gd` | Claude Code's login token, sent **only** to `https://api.anthropic.com/api/oauth/usage` every 60 s to show the official session % / weekly bars. On by default (`session_usage.enabled` in `config.json`); off with `"enabled": false`. |
+| `~/.claude.json` | `Main.gd` / `ResetTicket.gd` | Only the free-reset-ticket fields, to show a ticket reminder. |
+| Other `~/.claude*` folders, `~/.codex` (`$CODEX_HOME`), `~/.grok` (`$GROK_HOME`), `~/.gemini/antigravity` (`$ANTIGRAVITY_HOME`) | `Accounts.gd`, `ClaudeSource.gd`, `CodexUsage.gd`, `GrokUsage.gd`, `AntigravityUsage.gd` | Found accounts can get their own hen; the hens you keep read those agents' local usage logs. Antigravity quota is asked from Antigravity's own language server on `127.0.0.1`. |
+| Claude Code inside WSL (Windows) | `WslClaude.gd` | Runs `cmd.exe /c wsl.exe …` in the background to find and read Claude Code logs inside running WSL distros (a stopped distro is not started). |
+| `~/.claude-auto-retry/status` (macOS / Linux) | `AutoContinue.gd` | Status of the optional auto-continue helper. |
+
+Default Mode only writes outside its data folder if you turn on **auto-continue**: it then sets
+`autoContinueAtUsageLimit` in `~/.claude/settings.json` (and puts it back when you turn it off), and may run
+`where.exe claude` and reopen your Claude sessions in a terminal when a limit resets (`ClaudeSettings.gd`,
+`AutoContinue.gd`). On macOS, after you allow it, it installs the vendored MIT helper
+`third_party/claude-auto-retry` with `node bin/cli.js install` from your login shell (and `uninstall` when you turn
+it off) (`AutoRetryMac.gd`).
+
+## Strict Privacy Mode
+
+Turn on with `--strict-privacy` (allowed in exported builds) or `"strict_privacy": true` in `config.json`
+(repository root when run from source; `godot/bundle/config.json` via `tools/prepare_export.py` for an export).
+Port: `--otel-port=<port>` or `"otel_port"` (default 4318, clamped to 1024–65535).
+
+**Never opened, listed or read in this mode:** `~/.claude/projects`, `~/.claude/sessions`, `~/.claude/.credentials.json`,
+the macOS Keychain, `~/.claude.json`, `~/.claude/settings.json`, `~/.claude-auto-retry`, other `~/.claude*` folders,
+Codex / Grok / Antigravity folders, and WSL. No request goes to Anthropic or anywhere else.
+
+**Turned off, because each needs one of those files:** session % and weekly bars, hens for other agents and accounts,
+the busy / waiting bubble and the "?" jump, reset-ticket reminders, auto-continue.
+
+**What still happens:**
+- `OtelReceiver.gd` listens on `127.0.0.1:<otel_port>`. It accepts only `POST /v1/metrics` with
+  `Content-Type: application/json` (plain or chunked), refuses requests that carry an `Origin` header (web pages) or a
+  `Host` other than 127.0.0.1 / localhost, and answers `415` to protobuf or compressed bodies. If the port is taken,
+  the pet shows the error instead of silently counting nothing.
+- Claude Code's exporter sends all its metrics (cost, lines changed, commits, active time …) with attributes such as
+  session id, app version and account / organization ids. Token Eater uses **only** `claude_code.token.usage` values
+  with their `type`, `model` and `session.id`; everything else is discarded and never stored.
+- Existence checks (no listing, no reading): whether the default `~/.claude` folder exists (for example the
+  "found" label in the agent picker).
+- The Windows click-through helper, the single-copy port, the share-card clipboard helper and the game's own data
+  folder, as in "In both modes".
+
+## Reporting a problem
+
+Found something that reads, writes or sends more than this page says? Please open an issue — that is a bug.

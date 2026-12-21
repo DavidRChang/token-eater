@@ -51,7 +51,7 @@ func _run() -> void:
 			await _wait(12)
 			_save(p, "%s_%s.png" % ["demo" if demo else "full", lang])
 			if lang == "en" and not demo:
-				p.select("char_inkbox")
+				p.select("char_capybara")
 				await _wait(6)
 				_save(p, "full_en_picked.png")
 				p._go.pressed.emit()

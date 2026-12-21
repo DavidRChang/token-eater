@@ -87,8 +87,8 @@ func _run() -> void:
 		c.usage.state_changed.disconnect(c._on_state)
 		c.usage.tokens.disconnect(c._on_tokens)
 	var inv: Inventory = _main.source.inventory
-	inv.items["char_sheep"] = 1
-	inv.equip("character", _main.source.prizes.by_id["char_sheep"], KEEP[0])
+	inv.items["char_corgi"] = 1
+	inv.equip("character", _main.source.prizes.by_id["char_corgi"], KEEP[0])
 	_main._apply_outfit_of(KEEP[0], "none")
 	var now := Time.get_unix_time_from_system()
 	codex._on_limits({"pct": 60.0, "resets_at": now + 3600.0, "minutes": 300}, {}, false)

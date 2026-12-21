@@ -308,28 +308,28 @@ func _test_on_pet() -> void:
 	# switching pets
 	PetBond.today_override = "2026-12-15"
 	PetDna.force_shiny = false
-	coop.apply_outfit({"character": "char_duck"}, prizes, "none")
-	_check(hen.bond_pet == "char_duck" and PetBond.pts("char_duck") == 15 and PetBond.pts("") == 320, "wearing the Duck: its own friendship, greeted today")
+	coop.apply_outfit({"character": "char_corgi"}, prizes, "none")
+	_check(hen.bond_pet == "char_corgi" and PetBond.pts("char_corgi") == 15 and PetBond.pts("") == 320, "wearing the Corgi: its own friendship, greeted today")
 	q.step(60.0)
 	await _wait(0.2)
 	hen.on_snapshot(1, 0.0)
 	hen.set_claude_state("idle")
 	await _wait(0.2)
 	if hen.click(100.0) == "pet":
-		_check(q.showing() and q.text() in PetQuips.CARE["焦慮暖心小天使"]["low"].map(func(s: String) -> String: return Lang.t(s)), "the Duck worries out loud (\"%s\")" % q.text())
+		_check(q.showing() and q.text() in PetQuips.CARE["陽光啦啦隊"]["low"].map(func(s: String) -> String: return Lang.t(s)), "the Corgi cheers out loud (\"%s\")" % q.text())
 	else:
-		_check(false, "the Duck could not be petted (state %s)" % hen.state)
+		_check(false, "the Corgi could not be petted (state %s)" % hen.state)
 	# the Settings switch
 	q.step(60.0)
 	cfg.quips_enabled = false
 	await _wait(0.2)
 	_check(hen.click(200.0) == "pet" and not q.showing() and not q.say("heart_up", true), "Pet quips off: hearts still float, nothing is said")
 	cfg.quips_enabled = true
-	var before := PetBond.pts("char_duck")
+	var before := PetBond.pts("char_corgi")
 	hen.on_deflate(0)   # a limit reset deflates her: that is the "reset" award
-	_check(PetBond.pts("char_duck") == before + 25, "a deflate (limit reset) gives the once-a-day +25")
+	_check(PetBond.pts("char_corgi") == before + 25, "a deflate (limit reset) gives the once-a-day +25")
 	hen.on_deflate(0)
-	_check(PetBond.pts("char_duck") == before + 25, "a second one the same day does not")
+	_check(PetBond.pts("char_corgi") == before + 25, "a second one the same day does not")
 	coop.queue_free()
 
 	await process_frame

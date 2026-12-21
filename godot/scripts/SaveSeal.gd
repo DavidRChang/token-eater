@@ -51,7 +51,7 @@ static func enabled() -> bool:
 static func _get_key() -> PackedByteArray:
 	if not _key_read:
 		_key_read = true
-		if AppConfig.shipped():
+		if AppConfig.shipped() and FileAccess.file_exists(AppConfig.bundle_dir().path_join(KEY_FILE)):   # open-source edition: no key = plain saves
 			var f := FileAccess.open(AppConfig.bundle_dir().path_join(KEY_FILE), FileAccess.READ)
 			if f != null:
 				_key = f.get_buffer(f.get_length())

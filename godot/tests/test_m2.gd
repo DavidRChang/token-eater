@@ -176,8 +176,8 @@ func _test_claude_status(tmp: String, repo: String) -> void:
 ## 本機擲骰不給重複的寵物、預設母雞／寵物互換、Dashboard 寵物頁跟收藏頁分開。
 func _test_pets(prizes: PrizeTable, rng: RandomNumberGenerator, repo: String) -> void:
 	print("[2e] 寵物解鎖制：寵物全部普通級、不能合成、不擲重複")
-	var ink: Dictionary = prizes.by_id["char_inkbox"]
-	_check(String(ink.rarity) == "common" and bool(ink.get("demo", true)) == false and int(ink.steam_def) == 1031,
+	var ink: Dictionary = prizes.by_id["char_capybara"]
+	_check(String(ink.rarity) == "common" and bool(ink.get("demo", false)) == true and int(ink.steam_def) == 1034,
 		"Inkbox 章魚：普通（2026-12-13 David：寵物全部最低級，好孵）、試玩版不擲、itemdef 1031 不變")
 	var pets_n := 0
 	for it: Dictionary in prizes.items:
@@ -185,32 +185,32 @@ func _test_pets(prizes: PrizeTable, rng: RandomNumberGenerator, repo: String) ->
 			pets_n += 1
 			var want_r := "legendary" if String(it.id) == "char_axolotl" else "common"
 			_check(String(it.rarity) == want_r, "寵物 %s 是 %s（%s）" % [it.id, want_r, it.rarity])
-	_check(pets_n == 11 and not prizes.by_id.has("char_ian_hen"), "prizes.json 有 11 隻寵物（%d；2026-12-13 David：Ian 的雞先拿掉，圖留著）" % pets_n)
+	_check(pets_n == 3 and not prizes.by_id.has("char_ian_hen"), "prizes.json 有 3 隻免費寵物（%d；2026-12-13 David：Ian 的雞先拿掉，圖留著）" % pets_n)
 	_check(prizes.has_art(ink) and prizes.rollable("common"), "章魚有縮圖＋角色包（正式版擲得出來）")
-	_check(PrizeTable.is_pet(ink) and PrizeTable.is_pet(prizes.by_id["char_pony"]) and not PrizeTable.is_pet(prizes.by_id["hat_party"]),
+	_check(PrizeTable.is_pet(ink) and PrizeTable.is_pet(prizes.by_id["char_dragon"]) and not PrizeTable.is_pet(prizes.by_id["hat_party"]),
 		"is_pet = type character")
 	var pinv := Inventory.new("")
-	_check(not pinv.is_unlocked("char_inkbox") and pinv.unlocked_pets(prizes).is_empty(), "新收藏庫：沒有解鎖的寵物")
+	_check(not pinv.is_unlocked("char_capybara") and pinv.unlocked_pets(prizes).is_empty(), "新收藏庫：沒有解鎖的寵物")
 	pinv.grant(ink, prizes.has_art(ink))
-	_check(pinv.is_unlocked("char_inkbox") and pinv.unlocked_pets(prizes) == {"char_inkbox": true} and pinv.is_new("char_inkbox")
+	_check(pinv.is_unlocked("char_capybara") and pinv.unlocked_pets(prizes) == {"char_capybara": true} and pinv.is_new("char_capybara")
 		and pinv.equipped.character == "", "拿到章魚：解鎖、NEW、不自己換上")
-	pinv.items["char_inkbox"] = 3   # Steam 收藏庫裡可能有好幾隻
+	pinv.items["char_capybara"] = 3   # Steam 收藏庫裡可能有好幾隻
 	pinv.items["hat_party"] = 9
-	_check(not pinv.can_add_to_craft(prizes, [], "char_inkbox"), "寵物不能放進合成格（就算有 3 隻）")
+	_check(not pinv.can_add_to_craft(prizes, [], "char_capybara"), "寵物不能放進合成格（就算有 3 隻）")
 	var pot: Array = []
 	for i in 9:
 		pot.append("hat_party")
-	_check(not pinv.can_add_to_craft(prizes, pot, "char_inkbox"), "9 件稀有帽子之後也不能拿章魚補第 10 件")
+	_check(not pinv.can_add_to_craft(prizes, pot, "char_capybara"), "9 件稀有帽子之後也不能拿章魚補第 10 件")
 	var with_pet := pot.duplicate()
-	with_pet.append("char_inkbox")
-	_check(pinv.craft(prizes, rng, with_pet).is_empty() and pinv.count_of("char_inkbox") == 3 and pinv.count_of("hat_party") == 9,
+	with_pet.append("char_capybara")
+	_check(pinv.craft(prizes, rng, with_pet).is_empty() and pinv.count_of("char_capybara") == 3 and pinv.count_of("hat_party") == 9,
 		"硬塞寵物合成：拒絕、什麼都不扣")
 	var hit := {"plain": false, "skip": false}
 	for i in 800:
-		hit.plain = hit.plain or prizes.roll_rarity(rng, "common").get("id", "") == "char_inkbox"
-		hit.skip = hit.skip or prizes.roll_rarity(rng, "common", pinv.unlocked_pets(prizes)).get("id", "") == "char_inkbox"
+		hit.plain = hit.plain or prizes.roll_rarity(rng, "common").get("id", "") == "char_capybara"
+		hit.skip = hit.skip or prizes.roll_rarity(rng, "common", pinv.unlocked_pets(prizes)).get("id", "") == "char_capybara"
 	_check(hit.plain and not hit.skip, "普通級：沒排除擲得到章魚；排除已解鎖的就擲不到（%s）" % [hit])
-	var all_pets := {"char_inkbox": true, "char_pony": true, "char_bunny": true, "char_sheep": true, "char_duck": true, "char_capybara": true, "char_dragon": true, "char_bot": true, "char_axolotl": true, "char_corgi": true, "char_dino": true}
+	var all_pets := {"char_capybara": true, "char_dragon": true, "char_corgi": true}
 	var pet_out := false
 	for i in 4000:
 		pet_out = pet_out or PrizeTable.is_pet(prizes.roll(rng, all_pets))
@@ -245,8 +245,8 @@ func _test_pets(prizes: PrizeTable, rng: RandomNumberGenerator, repo: String) ->
 	sinv.grant(ink, true)
 	sinv.grant(prizes.by_id["feather_white"], false)   # 白羽毛沒圖：自動穿上
 	_check(sinv.equipped.skin == "feather_white", "穿著皮膚")
-	_check(sinv.equip("character", ink) and sinv.equipped.character == "char_inkbox" and sinv.equipped.skin == "", "換上章魚：皮膚卸下（角色、皮膚互斥）")
-	_check(not sinv.equip("character", prizes.by_id["char_pony"]) and sinv.equipped.character == "char_inkbox", "沒解鎖的小馬換不上")
+	_check(sinv.equip("character", ink) and sinv.equipped.character == "char_capybara" and sinv.equipped.skin == "", "換上章魚：皮膚卸下（角色、皮膚互斥）")
+	_check(not sinv.equip("character", prizes.by_id["char_dragon"]) and sinv.equipped.character == "char_capybara", "沒解鎖的小馬換不上")
 	sinv.unequip("character")
 	_check(sinv.equipped.character == "", "選預設母雞：character 清空")
 
@@ -259,30 +259,28 @@ func _test_pets(prizes: PrizeTable, rng: RandomNumberGenerator, repo: String) ->
 		"收藏頁只列帽子，不列章魚")
 	_check(not Dashboard.FILTERS.any(func(f: Array) -> bool: return f[0] == "character"), "收藏頁篩選沒有「角色」")
 	var ids: Array = dash._pet_items().map(func(it: Dictionary) -> String: return String(it.id))
-	_check(ids.size() == 10 and ids[0] == "char_inkbox" and not ids.has("char_ian_hen") and ids.has("char_pony") and ids.has("char_bunny") and ids.has("char_sheep")
-			and ids.has("char_duck") and ids.has("char_capybara") and ids.has("char_dragon")
-			and ids.has("char_bot") and ids.has("char_axolotl") and ids.has("char_corgi") and not ids.has("char_dino"),
-		"寵物頁：解鎖的章魚排第一，沒解鎖的小馬、白兔、小綿羊、小鴨鴨、水豚、小飛龍、終端機器人、六角恐龍、柯基也列（剪影），沒有角色包的恐龍不列（%s）" % [ids])
+	_check(ids == ["char_capybara", "char_dragon", "char_corgi"],
+		"pets page: the unlocked capybara first, then the locked dragon and corgi (silhouettes) (%s)" % [ids])
 	var asked: Array = []
 	dash.equip_requested.connect(func(s: String, it: Dictionary) -> void: asked.append(["equip", s, String(it.id)]))
 	dash.unequip_requested.connect(func(s: String) -> void: asked.append(["unequip", s]))
 	dash._on_pet({})   # 已經是預設母雞：沒事
 	dash._on_pet(ink)
 	sinv.equip("character", ink)   # Main 收到 equip_requested 會做的
-	sinv.mark_seen("char_inkbox")
+	sinv.mark_seen("char_capybara")
 	dash._on_pet(ink)   # 點正在用的：沒事
 	dash._on_pet({})
-	_check(asked == [["equip", "character", "char_inkbox"], ["unequip", "character"]], "點章魚 → 換上；點正在用的沒事；點預設母雞 → 卸下（%s）" % [asked])
-	var locked_card := dash._pet_card(prizes.by_id["char_pony"])
+	_check(asked == [["equip", "character", "char_capybara"], ["unequip", "character"]], "點章魚 → 換上；點正在用的沒事；點預設母雞 → 卸下（%s）" % [asked])
+	var locked_card := dash._pet_card(prizes.by_id["char_dragon"])
 	var open_card := dash._pet_card(ink)
 	var hen_card := dash._pet_card({})
 	_check(locked_card.disabled and not open_card.disabled and not hen_card.disabled, "沒解鎖的卡不能點；章魚、預設母雞可以")
 	_check(locked_card.tooltip_text.ends_with(Lang.t("：從金蛋解鎖")), "沒解鎖的卡：滑過去寫從金蛋解鎖（%s）" % locked_card.tooltip_text)
 	for c in [locked_card, open_card, hen_card]:
 		c.free()
-	sinv.unseen = {"char_inkbox": true}
+	sinv.unseen = {"char_capybara": true}
 	_check(dash._tab_has_new(Dashboard.TAB_PETS) and not dash._tab_has_new(Dashboard.TAB_INV), "沒點過的章魚：寵物分頁亮、收藏分頁不亮")
-	dash.set_hidden({"char_inkbox": 1})
+	dash.set_hidden({"char_capybara": 1})
 	_check(not dash._tab_has_new(Dashboard.TAB_PETS) and not dash._pet_unlocked(ink), "獎品卡還在飛：寵物頁先不算解鎖、不亮")
 	dash.set_hidden({})
 	sinv.unseen = {"hat_party": true}
@@ -300,13 +298,10 @@ func _init() -> void:
 	print("[1] PrizeTable")
 	var prizes := PrizeTable.new(repo.path_join("prizes.json"))
 	_check(prizes.valid, "prizes.json 載入：%s" % prizes.error)
-	_check(prizes.items.size() == 38, "38 件物品（%d）" % prizes.items.size())   # 2026-12-13 拿掉 Ian 的雞（圖留著，之後同人圖更新再回來）；之前：2026-12-02 加 Ian 的雞（char_ian_hen）、12-04 加小馬（char_pony）、12-06 加白兔（char_bunny）、12-07 加 Inkbox 章魚（char_inkbox）、12-10 加小綿羊（char_sheep）、12-11 加小鴨鴨、水豚、小飛龍（char_duck / char_capybara / char_dragon）、12-12 加終端機器人、六角恐龍、柯基（char_bot / char_axolotl / char_corgi）
-	var lamb: Dictionary = prizes.by_id.get("char_sheep", {})
-	_check(String(lamb.get("rarity", "")) == "common" and int(lamb.get("steam_def", 0)) == 1032 and PrizeTable.is_pet(lamb) and String(lamb.get("dir", "")) == "sheep" and not lamb.has("demo") and prizes.has_art(lamb),
-		"小綿羊：普通、itemdef 1032、角色包 sheep 有圖、試玩版照擲（沒有 \"demo\": false）")
+	_check(prizes.items.size() == 30, "30 件物品（開源版：免費寵物 + 配件）（%d）" % prizes.items.size())   # 2026-12-13 拿掉 Ian 的雞（圖留著，之後同人圖更新再回來）；之前：2026-12-02 加 Ian 的雞（char_ian_hen）、12-04 加小馬（char_pony）、12-06 加白兔（char_bunny）、12-07 加 Inkbox 章魚（char_inkbox）、12-10 加小綿羊（char_sheep）、12-11 加小鴨鴨、水豚、小飛龍（char_duck / char_capybara / char_dragon）、12-12 加終端機器人、六角恐龍、柯基（char_bot / char_axolotl / char_corgi）
 	# 2026-12-11 Boss 交接單：三隻新寵物。[id, 稀有度, itemdef, 角色包資料夾, 進不進試玩版]
-	for spec in [["char_duck", "common", 1033, "duck", true], ["char_capybara", "common", 1034, "capybara", false], ["char_dragon", "common", 1035, "dragon", false],
-			["char_bot", "common", 1036, "bot", false], ["char_axolotl", "legendary", 1037, "axolotl", false], ["char_corgi", "common", 1038, "corgi", false]]:   # 12-12 第二批（2026-12-18 David：六角恐龍改傳說級）
+	for spec in [["char_capybara", "common", 1034, "capybara", true], ["char_dragon", "common", 1035, "dragon", true],
+			["char_corgi", "common", 1038, "corgi", true]]:   # open-source edition: the free pets (all in the Demo roster)
 		var pet: Dictionary = prizes.by_id.get(String(spec[0]), {})
 		_check(String(pet.get("rarity", "")) == String(spec[1]) and int(pet.get("steam_def", 0)) == int(spec[2]) and PrizeTable.is_pet(pet)
 				and String(pet.get("dir", "")) == String(spec[3]) and bool(pet.get("demo", true)) == bool(spec[4]) and prizes.has_art(pet),
@@ -380,12 +375,13 @@ func _init() -> void:
 	_check(PrizeTable.slot_of(prizes.by_id["shell_shard"]) == "eat_anim" and PrizeTable.slot_of(prizes.by_id["feather_white"]) == "skin", "slot_of（沒有 material：每件都有欄位）")
 	_check(PrizeTable.slot_of(prizes.by_id["hat_party"]) == "hat" and PrizeTable.slot_of(prizes.by_id["neck_bow"]) == "neck", "配件 slot_of")
 	_check(PrizeTable.slot_of(prizes.by_id["skin_samurai"]) == "hat" and PrizeTable.slot_of(prizes.by_id["skin_gilded"]) == "hat", "武士雞、鎏金母雞是帽子（2026-10-19 David：收藏頁在「帽子」，不在皮膚）")
-	var dino: Dictionary = prizes.by_id["char_dino"]
-	_check(PrizeTable.slot_of(dino) == "character" and PrizeTable.character_dir(dino) == PrizeTable.CHARACTERS_DIR + "dino/", "角色 slot_of / character_dir")
+	var dino: Dictionary = {"id": "char_no_pack", "name": "No pack", "rarity": "common", "type": "character", "dir": "no_pack", "image": "char_no_pack.png"}
+	prizes.by_id["char_no_pack"] = dino   # open-source edition: stand-in for a pet whose pack is not in yet
+	_check(PrizeTable.slot_of(dino) == "character" and PrizeTable.character_dir(dino) == PrizeTable.CHARACTERS_DIR + "no_pack/", "角色 slot_of / character_dir")
 	var bad_char := PrizeTable.new(repo.path_join("prizes.json"))
 	bad_char.error = bad_char._load({"rarities": {"common": {"weight": 1}}, "items": [{"id": "x", "name": "x", "rarity": "common", "type": "character", "image": "x.png"}]})
 	_check(bad_char.error != "", "角色沒 dir：載入失敗（%s）" % bad_char.error)
-	var dino_ready := ResourceLoader.exists(PrizeTable.ACCESSORY_DIR + "char_dino.png") and PrizeTable.character_ready(PrizeTable.character_dir(dino))
+	var dino_ready := ResourceLoader.exists(PrizeTable.ACCESSORY_DIR + "char_no_pack.png") and PrizeTable.character_ready(PrizeTable.character_dir(dino))
 	_check(prizes.has_art(dino) == dino_ready, "角色 has_art == 有縮圖且包裡有 rig/anchors.json（%s）" % dino_ready)
 	for slot in PrizeTable.ACCESSORY_SLOTS:
 		var tex := PrizeArt.make_accessory_texture(slot, Color.RED, 4.0)
@@ -420,12 +416,12 @@ func _init() -> void:
 	_check(inv.equip("hat", prizes.by_id["hat_party"]) and inv.equipped.skin == "test_skin_hat", "再戴派對帽：皮膚留著（帽子優先畫）")
 	inv.grant(prizes.by_id["feather_white"], false)
 	_check(inv.equip("skin", prizes.by_id["feather_white"]) and inv.equipped.hat == "hat_party", "換沒招牌配件的皮膚：帽欄不動")
-	inv.items["char_dino"] = 1
-	_check(inv.equip("character", prizes.by_id["char_dino"]) and inv.equipped.skin == "" and inv.equipped.hat == "hat_party", "換上角色：皮膚卸下、帽子留著")
-	_check(inv.grant(skin_hat, true) == false and inv.equipped.character == "char_dino", "角色在身上時拿到皮膚：不自動裝備")
+	inv.items["char_no_pack"] = 1
+	_check(inv.equip("character", prizes.by_id["char_no_pack"]) and inv.equipped.skin == "" and inv.equipped.hat == "hat_party", "換上角色：皮膚卸下、帽子留著")
+	_check(inv.grant(skin_hat, true) == false and inv.equipped.character == "char_no_pack", "角色在身上時拿到皮膚：不自動裝備")
 	_check(inv.equip("skin", prizes.by_id["feather_white"]) and inv.equipped.character == "", "換上皮膚：角色卸下")
-	inv.items.erase("char_dino")
-	_check(inv.grant(prizes.by_id["char_dino"], false) == true and inv.equipped.character == "char_dino" and inv.equipped.skin == "", "拿到角色（角色包還沒進來、收藏頁沒有）：自動裝備、皮膚卸下")
+	inv.items.erase("char_no_pack")
+	_check(inv.grant(prizes.by_id["char_no_pack"], false) == true and inv.equipped.character == "char_no_pack" and inv.equipped.skin == "", "拿到角色（角色包還沒進來、收藏頁沒有）：自動裝備、皮膚卸下")
 	inv.unequip("character")
 	# 舊存檔穿著已經從目錄拿掉的東西（10-05 刪掉的窩飾 straw）：收藏頁「穿上」別欄不能被它擋掉（2026-10-18 Daniel）
 	inv.equipped["nest_deco"] = "straw"
@@ -597,11 +593,11 @@ func _init() -> void:
 	engine.craft(shards)
 	_check(granted.size() == 4 and granted[3][1] == "rare", "craft 發 item_granted（稀有）")
 	# 2026-12-07 寵物解鎖制：窩裡那顆生的時候是章魚，開之前章魚已經解鎖了 → 同稀有度換一件，不給第二隻
-	engine.inventory.items["char_inkbox"] = 1
-	engine.state.egg_item = "char_inkbox"
+	engine.inventory.items["char_capybara"] = 1
+	engine.state.egg_item = "char_capybara"
 	engine.state.egg_pending = true
 	engine.open_egg()
-	_check(granted.size() == 5 and granted[4][0] != "char_inkbox" and granted[4][1] == "common" and engine.inventory.count_of("char_inkbox") == 1,
+	_check(granted.size() == 5 and granted[4][0] != "char_capybara" and granted[4][1] == "common" and engine.inventory.count_of("char_capybara") == 1,
 		"蛋裡是已解鎖的章魚：開出同稀有度的別件（%s）" % [granted[4] if granted.size() > 4 else []])
 	engine.stop()
 	var lines := FileAccess.get_file_as_string(root.path_join("events.jsonl")).split("\n", false)
