@@ -158,6 +158,10 @@ custom_pets/my_dragon/
 `neck`, `hat`, `eye` and `beak` are required for all four levels (`beak` is where coins fly to). `back`, `chest`,
 `scale` and `seat_dy` are optional.
 
+Two more optional keys are for rubbing the pet's head with the mouse: `ellipse` (`[center x, center y, half width, half
+height]` of the head) and `cheeks` (`[[x, y]]` or `[[x, y], [x, y]]`, where it blushes). Without them the game works both
+out from the four required points.
+
 Rig packs can also give each level its own fit for accessories, the same way the built-in pets do. Inside a level of
 `rig/anchors.json`, `"acc_fit"` maps an accessory id to a fit: `image` (another picture from the game's accessories
 folder, for example `neck_bow_front.png`), `offset`, `scale`, `tilt_deg`, `behind_head` / `clip_behind`, and for hats

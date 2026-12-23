@@ -4297,11 +4297,18 @@ func _update_passthrough() -> void:
 		_egg.set_hover(egg_hover_override == 1 if egg_hover_override >= 0 else _egg_at(world.to_local(win_point)) != null)
 	if _fusion_egg != null:   # 滑鼠在合成蛋上：跟金蛋一樣一直抖、變亮
 		_fusion_egg.set_hover(_fusion_egg_at(world.to_local(win_point)))
+	_rub_at(win_point)
 	var want := not (_press_armed or _hit_at(win_point))
 	if want == _passthrough:
 		return
 	_passthrough = want
 	_pass.set_passthrough(want)
+
+
+## The mouse is here (window coordinates) and no button holds the pet: back and forth over her head = rubbing her (Hen.rub).
+func _rub_at(win_point: Vector2) -> void:
+	if not _press_armed:
+		hen.rub(world.to_local(win_point))
 
 
 # ---------------------------------------------------------------- 動態 FPS（2026-12-17 perf-lag-fix）

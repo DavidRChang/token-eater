@@ -21,7 +21,7 @@
   2. 🐉 **Mini Dragon** (hoards gold coins + orbiting baby dragon subagents!)
   3. 🦫 **Capybara** (chills in a hinoki onsen tub)
   4. 🐶 **Corgi** (fluffy bread loaf on a plaid cushion)
-- **Full gameplay & accessories:** 4 chonk stages, golden egg drops, hat/glasses/chain dress-up, click-to-pet + hearts + quips, double-click party dance, pet bond progression, multi-agent hens, orbiting subagent babies, and share cards.
+- **Full gameplay & accessories:** 4 chonk stages, golden egg drops, hat/glasses/chain dress-up, click-to-pet + hearts + quips, head rubs (move the mouse back and forth over the pet's head), double-click party dance, pet bond progression, multi-agent hens, orbiting subagent babies, and share cards.
 - **Custom pet import (`.png` / `.zip` / `.tepet`):** drop your own sprite sheet or stream mascot onto your desktop — see [docs/CUSTOM_PETS.md](docs/CUSTOM_PETS.md).
 - **OBS & vibestreamer friendly:** transparent always-on-top window — see [docs/OBS_STREAMER_GUIDE.md](docs/OBS_STREAMER_GUIDE.md).
 - **Local and auditable:** no analytics, no Steamworks, nothing sent to us. Exactly what is read, where, and when is in [docs/PRIVACY.md](docs/PRIVACY.md).

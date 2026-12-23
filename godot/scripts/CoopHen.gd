@@ -1316,6 +1316,7 @@ func _process(_delta: float) -> void:
 		_place_panel(_wait, top)
 	if _nap_panel != null:
 		_place_panel(_nap_panel, hen.hit_rect().position.y - BED_Z_RISE * 0.6)
+	_rub_at(win_point)
 	_update_passthrough(win_point)
 
 
@@ -1402,6 +1403,12 @@ func fps_active(mouse: Vector2i) -> bool:
 		if bar != null and (bar as Control).is_processing():
 			return true
 	return (_combo != null and _combo.count > 0) or (_quips != null and _quips.showing())
+
+
+## The mouse is here (window coordinates) and no button holds the pet: back and forth over her head = rubbing her (Hen.rub).
+func _rub_at(win_point: Vector2) -> void:
+	if not _press_armed:
+		hen.rub(world.to_local(win_point))
 
 
 func _update_passthrough(win_point: Vector2) -> void:
