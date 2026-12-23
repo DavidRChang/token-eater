@@ -124,10 +124,12 @@ func _restore_env() -> void:
 ## Every file under root: path -> [size, modified time]. Strict mode must leave the fake home exactly as it was.
 func _snapshot(root: String) -> Dictionary:
 	var out := {}
-	for f in DirAccess.get_files_at(root):
+	var dir := DirAccess.open(root)
+	dir.include_hidden = true   # Linux / macOS: .claude is a hidden folder
+	for f in dir.get_files():
 		var p := root.path_join(f)
 		out[p] = [FileAccess.get_file_as_bytes(p).size(), FileAccess.get_modified_time(p)]
-	for d in DirAccess.get_directories_at(root):
+	for d in dir.get_directories():
 		out.merge(_snapshot(root.path_join(d)))
 	return out
 
