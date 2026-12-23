@@ -5,6 +5,15 @@
 
 ---
 
+## ⬇️ Download (Windows)
+
+- **Microsoft Store (Recommended — free, Microsoft-signed, no SmartScreen warning):**
+  https://apps.microsoft.com/detail/9P039WVD51WH
+- **GitHub Releases (portable `.zip` + `SHA256SUMS.txt`):**
+  https://github.com/DavidRChang/token-eater/releases/latest
+
+---
+
 ## ✨ What's Included
 
 - **4 free playable pets:**
@@ -25,7 +34,7 @@ The engine and 4 starter pets are **free and open source** (MIT code; see the ar
 Want to support development and collect more hand-crafted pets?
 
 - **Official 8-Pet Collection** (*Pony, White Bunny, Inkbox Octopus, Little Lamb, Duckling, Terminal Bot, Axolotl, EggTart the Tabby Cat*):
-  - **$1.99** per pet, or **$4.99** for the complete **8-Pet Bundle** on **`changbrothersgames.com`** *(launching soon)*!
+  - **$1.99** per pet, or **$4.99** for the complete **8-Pet Bundle** at **[changbrothersgames.com/games/token-eater/store](https://changbrothersgames.com/games/token-eater/store)**!
 - **Creator Skin Marketplace (85% to Artists!):**
   - Artists & VTuber illustrators can submit original pet packs (`.tepet`) to our curated store — creators keep **85%** (we only take a 15% commission to cover payment processing & hosting).
 
