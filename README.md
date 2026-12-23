@@ -69,6 +69,13 @@ Want to support development and collect more hand-crafted pets?
   pet stays on top.
 - To build a portable `.tar.gz`, see [Exporting a build](#-exporting-a-build).
 
+### 🍎 macOS
+
+- **Apple silicon with macOS 13 or newer, Intel with macOS 11 or newer** (one app for both).
+- To build a `.dmg`, see [Exporting a build](#-exporting-a-build). If it is **not notarized**, macOS blocks the first start: open
+  the app once, close the warning (not "Move to Trash"), then choose **System Settings → Privacy & Security → Open Anyway**
+  within an hour.
+
 ### 💡 Good to know
 
 - **Usage % appears a few minutes after you start using your AI agent** (until then, the bar shows live tokens eaten).
@@ -150,6 +157,14 @@ python tools/build_release.py --linux # -> build/release/TokenEater-v<version>-l
 
 Same steps and checks, on any system with Godot's Linux export templates. To play, unpack it and run `./TokenEaterOpen.x86_64`
 (Strict Privacy Mode: `./TokenEaterOpen.x86_64 --strict-privacy`).
+
+**macOS (`.dmg`, Apple silicon and Intel):**
+
+- On GitHub: **Actions → macOS build → Run workflow**, or push a `v*` tag; the `.dmg` is under the run's artifacts. Signing and
+  notarization start once the secrets listed in [`.github/workflows/macos.yml`](.github/workflows/macos.yml) are set.
+- On a Mac, with `GODOT=/Applications/Godot.app/Contents/MacOS/Godot` and Godot's export templates installed:
+  `python3 tools/build_release.py --macos` -> `build/release/TokenEater-v<version>-macos-universal.dmg` +
+  `SHA256SUMS-macos.txt`.
 
 ---
 

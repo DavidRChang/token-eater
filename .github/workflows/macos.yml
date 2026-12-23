@@ -1,0 +1,80 @@
+name: macOS build
+
+# Token Eater for macOS as a .dmg (one app for Apple silicon and Intel), made by tools/build_release.py --macos.
+# Start it by hand (Actions > macOS build > Run workflow) or push a v* tag. The .dmg is under "Artifacts" of the run.
+#
+# Without secrets the app is signed ad hoc: it runs, but macOS warns that it cannot check it. To sign and notarize it, add
+# these repository secrets (Settings > Secrets and variables > Actions):
+#   MACOS_CERTIFICATE            a "Developer ID Application" certificate with its private key: base64 -i certificate.p12
+#   MACOS_CERTIFICATE_PASSWORD   the password of that .p12
+#   MACOS_NOTARY_APPLE_ID        the Apple account of the developer team
+#   MACOS_NOTARY_PASSWORD        an app-specific password of that account (account.apple.com)
+#   MACOS_NOTARY_TEAM_ID         the 10-character team ID
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      GODOT_RELEASE: 4.7.2-stable
+      SIGN: ${{ secrets.MACOS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Godot and its macOS export template
+        run: |
+          mkdir "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          url="https://github.com/godotengine/godot/releases/download/$GODOT_RELEASE"
+          for f in "Godot_v${GODOT_RELEASE}_macos.universal.zip" "Godot_v${GODOT_RELEASE}_export_templates.tpz"; do
+            curl -fsSL --retry 3 -O "$url/$f"
+          done
+          curl -fsSL --retry 3 "$url/SHA512-SUMS.txt" | grep -E '_(macos\.universal\.zip|export_templates\.tpz)$' | grep -v mono > sums.txt
+          shasum -a 512 -c sums.txt
+          unzip -q "Godot_v${GODOT_RELEASE}_macos.universal.zip"
+          templates="$HOME/Library/Application Support/Godot/export_templates/${GODOT_RELEASE/-/.}"
+          mkdir -p "$templates"
+          unzip -q -j "Godot_v${GODOT_RELEASE}_export_templates.tpz" templates/macos.zip templates/version.txt -d "$templates"
+          echo "GODOT=$PWD/Godot.app/Contents/MacOS/Godot" >> "$GITHUB_ENV"
+
+      - name: Import the signing certificate
+        if: env.SIGN == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -k "$keychain"
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -n 1)"
+          test -n "$identity" || { echo "::error::MACOS_CERTIFICATE holds no \"Developer ID Application\" certificate"; exit 1; }
+          echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Build the .dmg
+        env:
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+          MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+        run: python3 tools/build_release.py --macos
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TokenEater-macos
+          path: |
+            build/release/*.dmg
+            build/release/SHA256SUMS-macos.txt
+          if-no-files-found: error
