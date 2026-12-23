@@ -101,6 +101,8 @@ var _beak_open := false
 var _body: Sprite2D
 var _neck: Node2D
 var _head: Sprite2D
+var _blush: Node2D            # pink cheeks while the player rubs her head (set_blush)
+var _blush_tw: Tween
 var _head_over: Sprite2D
 var _face_over: Sprite2D
 var _mouth: Sprite2D
@@ -225,6 +227,10 @@ func _build_nodes() -> void:
 	_head.centered = false
 	_head.z_index = 1         # 硬幣層（z 0）前面：硬幣飛進嘴時被喙擋住，只從嘴的洞看到
 	_neck.add_child(_head)
+	_blush = Node2D.new()
+	_blush.z_index = 1        # added after the head on the same layer: over the face, under glasses and hats
+	_blush.modulate.a = 0.0
+	_neck.add_child(_blush)
 	_hat = Node2D.new()
 	_hat.z_index = 3          # 帽、臉在硬幣（z 2）前面；頸飾前層 z 2 在頭（z 1）前面、硬幣後面（2026-10-11 David：Lv4 硬幣從皮夾克前襟底下飛過）
 	_neck.add_child(_hat)
@@ -272,6 +278,7 @@ func set_level(lv: int) -> void:
 	_head.offset = Vector2(-_cell / 2.0, -_cell) - neck   # 頭畫在原格位置，只是繞頸關節轉
 	_head_over.offset = _head.offset
 	_face_over.offset = _head.offset
+	_place_blush(neck)
 	_mouth.offset = _head.offset
 	_hat.position = _tex(a["hat"]) - neck
 	_face.position = _tex(a["eye"]) - neck
@@ -1271,6 +1278,55 @@ func set_blink(on: bool) -> void:
 
 func blinking() -> bool:
 	return _blinking
+
+
+# ---------------------------------------------------------------- Rubbing her head (Hen.rub): where the head is, pink cheeks
+
+const HEAD_HALF_W := 14.0                            # head_box of a rig without "ellipse" (custom packs), 64-unit grid
+const BLUSH_SIZE := Vector2(7.0, 4.6)                # one cheek, 64-unit grid
+const BLUSH_COLOR := Color(1.0, 0.25, 0.36, 0.85)
+const BLUSH_IN_SEC := 0.15
+const BLUSH_OUT_SEC := 0.5
+
+
+## The head at this level in the hen's local coordinates (mirrored, before Hen.scale), sitting still: anchors.json
+## "ellipse" [cx, cy, rx, ry], or from the hat and neck points when a custom pack has none.
+func head_box(lv: int) -> Rect2:
+	var a: Dictionary = _anchors[str(clampi(lv, 1, 4))]
+	var e: Array = a.get("ellipse", [])
+	if e.size() < 4:
+		e = [a["hat"][0], (a["hat"][1] + a["neck"][1]) / 2.0, HEAD_HALF_W, absf(a["neck"][1] - a["hat"][1]) / 2.0]
+	var c := _tex(e)
+	var r := Vector2(e[2], e[3]) * _k
+	return Rect2((Vector2(-c.x, c.y) - r) * _size_of(lv), r * 2.0 * _size_of(lv))
+
+
+## The cheeks of this level: anchors.json "cheeks" [[x, y], ...]; without it (custom packs) one spot under the eye.
+func _place_blush(neck: Vector2) -> void:
+	var a: Dictionary = _anchors[str(level)]
+	var spots: Array = a.get("cheeks", [[a["eye"][0] - 2.0, a["eye"][1] + 6.0]])
+	for c in _blush.get_children():
+		c.free()
+	for p in spots:
+		var s := Sprite2D.new()
+		s.texture = JuiceFx.soft_ball()
+		s.self_modulate = BLUSH_COLOR
+		s.scale = BLUSH_SIZE * _k / s.texture.get_size()
+		s.position = _tex(p) - neck
+		_blush.add_child(s)
+
+
+## Pink cheeks fade in / out.
+func set_blush(on: bool) -> void:
+	if _blush_tw != null:
+		_blush_tw.kill()
+	_blush_tw = create_tween()
+	_blush_tw.tween_property(_blush, "modulate:a", 1.0 if on else 0.0, BLUSH_IN_SEC if on else BLUSH_OUT_SEC)
+
+
+## How pink the cheeks are now, 0..1 (tests).
+func blush() -> float:
+	return _blush.modulate.a
 
 
 ## 好奇地歪一下頭：轉 deg 度（負 = 喙往上，夾在 IDLE_TILT_UP_MAX／IDLE_TILT_DOWN_MAX 內）、停 hold_sec、轉回來。

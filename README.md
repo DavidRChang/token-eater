@@ -21,7 +21,7 @@
   2. 🐉 **Mini Dragon** (hoards gold coins + orbiting baby dragon subagents!)
   3. 🦫 **Capybara** (chills in a hinoki onsen tub)
   4. 🐶 **Corgi** (fluffy bread loaf on a plaid cushion)
-- **Full gameplay & accessories:** 4 chonk stages, golden egg drops, hat/glasses/chain dress-up, click-to-pet + hearts + quips, double-click party dance, pet bond progression, multi-agent hens, orbiting subagent babies, and share cards.
+- **Full gameplay & accessories:** 4 chonk stages, golden egg drops, hat/glasses/chain dress-up, click-to-pet + hearts + quips, head rubs (move the mouse back and forth over the pet's head), double-click party dance, pet bond progression, multi-agent hens, orbiting subagent babies, and share cards.
 - **Custom pet import (`.png` / `.zip` / `.tepet`):** drop your own sprite sheet or stream mascot onto your desktop — see [docs/CUSTOM_PETS.md](docs/CUSTOM_PETS.md).
 - **OBS & vibestreamer friendly:** transparent always-on-top window — see [docs/OBS_STREAMER_GUIDE.md](docs/OBS_STREAMER_GUIDE.md).
 - **Local and auditable:** no analytics, no Steamworks, nothing sent to us. Exactly what is read, where, and when is in [docs/PRIVACY.md](docs/PRIVACY.md).
@@ -60,6 +60,16 @@ Want to support development and collect more hand-crafted pets?
   Antigravity's % comes from Antigravity's own local server, so it shows up once Antigravity is open and in use.
 - **Read-only on `~/.claude`:** Token Eater Open never modifies `~/.claude/settings.json` or any other Claude Code file.
   There is no auto-continue in this edition.
+
+### 🐣 Pet-Only Mode (no AI agent needed)
+
+If the first launch finds no AI agent on your computer, the picker offers **"I haven't installed an AI agent yet, I just
+want a cute pet"**, already ticked. In this mode no agent folder is read and nothing asks you to install one:
+
+- **Click the pet** to toss it a coin: +10,000 tokens each, with combos, Lv1 to Lv4, and a deflate at 100% (1,000 coins).
+- **Rub its head** with the mouse (no button held) for a blush, hearts and friendship points.
+
+Installed an agent later? Tick it under **Settings → Number of agents**. Your pet, its outfit, eggs and friendship stay.
 
 ### 🔒 Strict Privacy Mode (zero file access — Claude Code local OpenTelemetry)
 

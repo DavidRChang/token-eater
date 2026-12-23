@@ -396,7 +396,8 @@ func _test_windows_home(home: String, now: float) -> void:
 	var live := _day_dir(home, now).path_join("rollout-w.jsonl")
 	_write(live, [_meta(now - 60), _tc(4000, 4000, _rl(10.0, 300, now + 3600))])
 	var back := home.replace("/", "\\") + "\\"
-	_check(CodexUsage.detected(back), "反斜線＋結尾斜線：detected")
+	if OS.get_name() == "Windows":   # elsewhere a backslash is an ordinary character in a file name
+		_check(CodexUsage.detected(back), "反斜線＋結尾斜線：detected")
 	var u := CodexUsage.new()
 	_watch(u)
 	u.start(back)

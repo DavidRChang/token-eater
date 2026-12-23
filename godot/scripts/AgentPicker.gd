@@ -2,11 +2,15 @@ class_name AgentPicker
 extends Window
 ## 第一次開遊戲先問「你用哪幾個 AI？」（2026-12-04 David：「Let new players choose which AI agents they are using before entering the game」、
 ## 「It should be like a new player tutorial. Pick it for the first launch. Can go to settings to toggle if they change their habits later.」）。
-## 一家一張卡：那家顏色的小雞（Accounts.feather）、名字、這台電腦找不找得到；點卡片勾／取消。找得到的先勾好（一個都沒有就先勾 Claude Code），
+## 一家一張卡：那家顏色的小雞（Accounts.feather）、名字、這台電腦找不找得到；點卡片勾／取消。找得到的先勾好，
 ## 大多數人只要按「開始」。至少要勾一家才能開始。按「開始」（或關掉視窗 = 照目前勾的）發 picked，Main 存進 cfg.agents、放雞出來。
 ## 外觀同收藏／設定（DashUI.window_root：米色底、墨色字、金色主按鈕）。
+## Nothing found on this computer: one more card at the bottom, ticked from the start instead ("I haven't installed an AI agent yet,
+## I just want a cute pet" = Pet-Only Mode). While it is ticked the agent cards are unticked and locked.
 
-signal picked(choice: Dictionary)   # Accounts.services() 每一家 → true／false
+signal picked(choice: Dictionary)   # Accounts.services() 每一家 → true／false；＋ PET_ONLY → true／false when that card is shown
+
+const PET_ONLY := "pet_only"   # the key of the Pet-Only card in choice()
 
 const W := 440
 const TILE_H := 84
@@ -25,19 +29,21 @@ var _bubble: PanelContainer   # 滑過名字旁的 ⓘ 冒的小氣泡（第一�
 
 
 ## services：要列哪幾家（Accounts.services()）；found：service -> 這台電腦找得到嗎；hen_dir：雞的切件骨架（Hen.rig_dir；"" = 不畫雞）。
-## current：已經選過的（--agent-picker 預覽、設定改過）service -> bool；沒有的照 found。
-func setup(services: Array, found: Dictionary, hen_dir: String, current := {}) -> void:
-	_size = Vector2i(W, HEAD_H + services.size() * TILE_H + maxi(services.size() - 1, 0) * TILE_GAP)
-	var any_found := false
-	for s in services:
-		any_found = any_found or bool(found.get(s, false))
+## current：已經選過的（--agent-picker 預覽、設定改過）service -> bool；沒有的照 found。An agent ticked there also keeps the Pet-Only card unticked.
+## offer_pet_only: may the Pet-Only card come out when nothing was found.
+func setup(services: Array, found: Dictionary, hen_dir: String, current := {}, offer_pet_only := true) -> void:
+	var pet_card := offer_pet_only and not services.any(func(s) -> bool: return bool(found.get(s, false)))
+	var cards := services.size() + int(pet_card)
+	_size = Vector2i(W, HEAD_H + cards * TILE_H + maxi(cards - 1, 0) * TILE_GAP)
 	for s in services:
 		if current.has(s):
 			_on[s] = bool(current[s])
 		else:
-			_on[s] = bool(found.get(s, false)) or (not any_found and s == "claude")
+			_on[s] = bool(found.get(s, false))
 	if not true in _on.values():
-		_on[services[0]] = true
+		_on[PET_ONLY if pet_card else services[0]] = true
+	if pet_card and not _on.has(PET_ONLY):
+		_on[PET_ONLY] = false
 	var col := DashUI.window_root(self, "Token Eater", _size)
 	close_requested.connect(_finish)
 
@@ -58,6 +64,8 @@ func setup(services: Array, found: Dictionary, hen_dir: String, current := {}) -
 	list.add_theme_constant_override("separation", TILE_GAP)
 	for s in services:
 		list.add_child(_tile(String(s), bool(found.get(s, false)), hen_dir))
+	if pet_card:
+		list.add_child(_tile(PET_ONLY, false, hen_dir))
 	col.add_child(list)
 
 	col.add_child(DashUI.spacer())
@@ -73,9 +81,7 @@ func setup(services: Array, found: Dictionary, hen_dir: String, current := {}) -
 func _tile(s: String, is_found: bool, hen_dir: String) -> Button:
 	var b := DashUI.button("", 13, 700, _tile_style(true))
 	b.custom_minimum_size = Vector2(0, TILE_H)   # 不用 toggle_mode：按下去那格會一直是深一階的 pressed 底；勾沒勾自己記在 _on
-	b.pressed.connect(func() -> void:
-		_on[s] = not _on[s]
-		_show(s))
+	b.pressed.connect(func() -> void: _tick(s, not _on[s]))
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.offset_left = 10
@@ -90,15 +96,22 @@ func _tile(s: String, is_found: bool, hen_dir: String) -> Button:
 		var hen := OutfitPreview.new()
 		hen.scale = Vector2.ONE * PIC / OutfitPreview.SIZE.x
 		pic.add_child(hen)
-		hen.show_look({"dir": hen_dir, "level": 1, "acc": {}, "feather": Accounts.feather(s, 0)})
+		var look := {"dir": hen_dir, "level": 1, "acc": {}}
+		if s != PET_ONLY:
+			look["feather"] = Accounts.feather(s, 0)   # Pet-Only: the plain white hen
+		hen.show_look(look)
 	row.add_child(pic)
 	var text := VBoxContainer.new()
 	text.add_theme_constant_override("separation", 2)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var name_l := DashUI.label(String(NAMES.get(s, s)), 18, DashUI.INK, 900)
-	name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # 產品名不翻
+	var pet_only := s == PET_ONLY
+	var name_l := DashUI.label("我還沒裝 AI agent，只想養一隻可愛的寵物" if pet_only else String(NAMES.get(s, s)), 15 if pet_only else 18, DashUI.INK, 900)
+	if pet_only:
+		name_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	else:
+		name_l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED   # 產品名不翻
 	var tip := String(Accounts.TIPS.get(s, ""))
 	if tip == "":
 		text.add_child(name_l)
@@ -109,7 +122,8 @@ func _tile(s: String, is_found: bool, hen_dir: String) -> Button:
 		head.add_child(name_l)
 		head.add_child(_info_btn(tip))
 		text.add_child(head)
-	text.add_child(DashUI.label("這台電腦找到了" if is_found else "這台電腦還沒找到", 13, DashUI.GREEN if is_found else DashUI.MUTED, 600))
+	if not pet_only:
+		text.add_child(DashUI.label("這台電腦找到了" if is_found else "這台電腦還沒找到", 13, DashUI.GREEN if is_found else DashUI.MUTED, 600))
 	row.add_child(text)
 	var check := PanelContainer.new()
 	check.custom_minimum_size = Vector2(30, 30)
@@ -166,11 +180,25 @@ func _hide_bubble() -> void:
 		_bubble.visible = false
 
 
+## Tick / untick one card. Pet-Only ticked: every agent card is unticked and locked; unticked: they can be picked again.
+func _tick(s: String, on: bool) -> void:
+	_on[s] = on
+	if s == PET_ONLY:
+		for other in _on:
+			if other != PET_ONLY and on:
+				_on[other] = false
+			_show(other)
+	else:
+		_show(s)
+
+
 ## 勾了：金框、淡金底、金色勾勾框打勾；沒勾：白底淡框、空的勾勾框、雞淡一點。開始鈕：一家都沒勾就不能按。
 func _show(s: String) -> void:
 	var on: bool = _on[s]
 	var b: Button = _tiles[s]
 	DashUI.restyle(b, _tile_style(on))
+	b.disabled = s != PET_ONLY and bool(_on.get(PET_ONLY, false))   # locked by the Pet-Only card
+	b.modulate.a = 0.6 if b.disabled else 1.0
 	var check: PanelContainer = _checks[s]
 	check.add_theme_stylebox_override("panel", DashUI.style(DashUI.GOLD if on else Color.WHITE, DashUI.INK if on else DashUI.DASH, 8))
 	check.get_node("Tick").visible = on
@@ -213,6 +241,5 @@ func _finish() -> void:
 func pick_for_test(choice_in: Dictionary) -> void:
 	for s in choice_in:
 		if _on.has(s):
-			_on[s] = bool(choice_in[s])
-			_show(s)
+			_tick(s, bool(choice_in[s]))
 	_finish()

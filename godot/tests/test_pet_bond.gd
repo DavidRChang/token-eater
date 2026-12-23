@@ -137,7 +137,7 @@ func _test_earning() -> void:
 		for a: String in PetBond.AWARDS:
 			PetBond.award("", a)
 		PetBond.eat("", 50000 * 30)
-	_check(PetBond.pts("") == 1000 and PetBond.hearts("") == 10 and days >= 6 and days <= 8, "125 points a day at most: 10 hearts after %d more full days" % days)
+	_check(PetBond.pts("") == 1000 and PetBond.hearts("") == 10 and days >= 6 and days <= 8, "140 points a day at most: 10 hearts after %d more full days" % days)
 	PetBond.today_override = "2029-01-01"
 	r = PetBond.award("", "pet")
 	_check(r.gained == 0 and r.pts == 1000 and r.hearts == 10 and not r.heart_up, "at 10 hearts the points stop at 1000")

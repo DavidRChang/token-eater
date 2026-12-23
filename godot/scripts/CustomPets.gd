@@ -545,6 +545,12 @@ static func _clean_anchors(raw: Variant) -> Dictionary:
 	for key in ANCHOR_NUMBERS:
 		if a.has(key) and not _is_num(a[key]):
 			a.erase(key)
+	var e: Variant = a.get("ellipse")   # optional, for HenRig.head_box / _place_blush
+	if not (e is Array and e.size() == 4 and e.all(_is_num)):
+		a.erase("ellipse")
+	var ch: Variant = a.get("cheeks")
+	if not (ch is Array and ch.size() <= 2 and ch.all(func(p: Variant) -> bool: return p is Array and p.size() == 2 and p.all(_is_num))):
+		a.erase("cheeks")
 	if a.has("scale"):
 		a["scale"] = clampf(float(a["scale"]), SCALE_MIN, SCALE_MAX * 2.0)
 	if a.has("face_level"):

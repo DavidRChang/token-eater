@@ -3551,7 +3551,8 @@ func alive_ok() -> bool:
 
 func _alive_step(delta: float) -> void:
 	_pet_wait = maxf(_pet_wait - delta, 0.0)
-	if not _use_rig:
+	_rub_step(delta)
+	if not _use_rig or being_rubbed():   # rubbed: the eyes stay closed, no blink or tilt of her own
 		return
 	if not alive_ok():
 		if state == "idle":
@@ -3610,14 +3611,10 @@ func alive_tilting() -> bool:
 ## 玩家摸她（點一下、沒拖）：頭上飄一顆愛心；醒著閒著時再開心瞇一下眼、小彈一下。
 ## 睡著、演出中（升級、消風、變身、合成）、被氣球帶著飛、走去別的窩、藏著：不理（回 false）。吃東西、想事情時只冒愛心。
 func pet() -> bool:
-	if state in SHOWS or state == "sleep" or not _naps.is_empty() or _pos_owned or _walk_hidden or not is_visible_in_tree():
+	if not can_pet():
 		return false
 	bond("pet")   # friendship: the first pet of the day counts; later ones still get the heart
-	if fx != null and _pet_wait <= 0.0:
-		_pet_wait = PET_HEART_GAP_SEC
-		var n := PetBond.hearts(bond_pet)   # the heart is in her friendship colour; at 10 hearts (iridium, still a plain heart) a little bigger
-		fx.heart(head_point() + Vector2(_alive_rng.randf_range(-6.0, 6.0), -6.0), PET_HEART_PX * (1.3 if n >= PetBond.MAX_HEARTS else 1.0), 46.0, 0.9, n)
-
+	_pet_heart(PET_HEART_GAP_SEC, 6.0)
 	if state != "idle":
 		return true
 	if alive_ok():
@@ -3630,6 +3627,97 @@ func pet() -> bool:
 		_lift.tween_property(self, "position:y", base.y - h, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		_lift.tween_property(self, "position:y", base.y, 0.2).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 	return true
+
+
+## Can she notice a hand now? Not asleep, in a show, on the balloon, walking to another nest or hidden.
+func can_pet() -> bool:
+	return not (state in SHOWS) and state != "sleep" and _naps.is_empty() and not _pos_owned and not _walk_hidden and is_visible_in_tree()
+
+
+## One heart off her head, at most one every gap seconds, up to spread px left or right of the middle.
+func _pet_heart(gap: float, spread: float) -> void:
+	if fx == null or _pet_wait > 0.0:
+		return
+	_pet_wait = gap
+	var n := PetBond.hearts(bond_pet)   # the heart is in her friendship colour; at 10 hearts (iridium, still a plain heart) a little bigger
+	fx.heart(head_point() + Vector2(_alive_rng.randf_range(-spread, spread), -6.0), PET_HEART_PX * (1.3 if n >= PetBond.MAX_HEARTS else 1.0), 46.0, 0.9, n)
+
+
+# ---------------------------------------------------------------- Rubbing her head
+# The mouse goes back and forth over her head with no button held (Main / CoopHen call rub() every frame): she blushes,
+# closes her eyes and hearts float up until the hand stops; the first rub of the day also earns friendship (PetBond).
+
+const RUB_STROKE_PX := 10.0        # how far the hand must come back before it counts as a turn (World px)
+const RUB_TURNS := 2               # there, back and there again: passing over her on the way elsewhere is not a rub
+const RUB_GAP_SEC := 0.6           # a longer pause between two turns starts over
+const RUB_HOLD_SEC := 0.8          # she stays blissful this long after the last turn
+const RUB_HEART_GAP_SEC := 0.3
+const RUB_HEART_SPREAD := 26.0
+var _rub_seen := -1.0e9            # when the mouse was last over her head (seconds)
+var _rub_x := 0.0                  # the far end of the current stroke (World x)
+var _rub_dir := 0.0                # which way that stroke goes (-1 / 1; 0 = not known yet)
+var _rub_turns := 0
+var _rub_at := -1.0e9              # when the last turn was (seconds)
+var _rub_left := 0.0               # > 0: being rubbed, this many seconds to go
+
+
+## Her head (World). The rubbing area; a pet drawn from a sprite sheet has no head point: the upper part of the cell.
+func head_rect() -> Rect2:
+	if _use_rig:
+		return transform * _rig.head_box(_shown_level)
+	var r := hit_rect()
+	return Rect2(r.position, Vector2(r.size.x, r.size.y * 0.45))
+
+
+## The mouse is at p (World) with no button held. Strokes may run past the edge of the head: only the part over it counts.
+## `now` = seconds (tests pass their own clock). Returns true on a turn that she enjoys.
+func rub(p: Vector2, now := -1.0) -> bool:
+	if not can_pet() or not head_rect().has_point(p):
+		return false
+	var t := now if now >= 0.0 else Time.get_ticks_msec() / 1000.0
+	if t - _rub_seen > RUB_GAP_SEC:   # the hand was away: a new first stroke
+		_rub_x = p.x
+		_rub_dir = 0.0
+	_rub_seen = t
+	if t - _rub_at > RUB_GAP_SEC:
+		_rub_turns = 0
+	var d := p.x - _rub_x
+	if d * _rub_dir > 0.0:
+		_rub_x = p.x   # the stroke goes on
+		return false
+	if absf(d) < RUB_STROKE_PX:
+		return false
+	var first := _rub_dir == 0.0
+	_rub_dir = signf(d)
+	_rub_x = p.x
+	if first:
+		return false
+	_rub_turns += 1
+	_rub_at = t
+	if _rub_turns < RUB_TURNS:
+		return false
+	if not being_rubbed() and _use_rig:
+		_rig.set_blush(true)
+	_rub_left = RUB_HOLD_SEC
+	bond("rub")
+	_pet_heart(RUB_HEART_GAP_SEC, RUB_HEART_SPREAD)
+	return true
+
+
+func being_rubbed() -> bool:
+	return _rub_left > 0.0
+
+
+## Every frame: eyes closed while she is rubbed (also while thinking or eating), back to normal when the hand stops or
+## something bigger starts (a show, sleep).
+func _rub_step(delta: float) -> void:
+	if not being_rubbed():
+		return
+	_rub_left = _rub_left - delta if can_pet() else 0.0
+	if _use_rig:
+		_rig.set_blink(being_rubbed())
+		if not being_rubbed():
+			_rig.set_blush(false)
 
 
 # ---------------------------------------------------------------- Party Dance (double-click) + Shiny glints (2026-12-12)
@@ -3673,7 +3761,7 @@ func click(now := -1.0) -> String:
 
 ## Party dance. Returns false when she cannot (asleep, in a show, away, hidden).
 func celebrate() -> bool:
-	if state in SHOWS or state == "sleep" or not _naps.is_empty() or _pos_owned or _walk_hidden or not is_visible_in_tree():
+	if not can_pet():
 		return false
 	if fx != null:
 		fx.party(hit_rect())

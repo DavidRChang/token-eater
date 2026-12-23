@@ -1,13 +1,15 @@
 # Privacy & Security — Token Eater (Open Source Edition)
 
 This page lists **everything** the open-source edition reads, runs, opens and sends. Every item points at the script
-that does it (all under `godot/scripts/`), so you can check it yourself. There are two modes:
+that does it (all under `godot/scripts/`), so you can check it yourself. There are three modes:
 
 - **Default Mode** — zero setup: reads your AI agents' local usage logs.
 - **Strict Privacy Mode** — `--strict-privacy` or `"strict_privacy": true` in `config.json`: reads nothing under
   `~/.claude` or any other agent's folder; Claude Code pushes token counts to a local OpenTelemetry listener instead.
+- **Pet-Only Mode** — for players without an AI agent, chosen in the first-launch picker: reads no agent's folder and has
+  no token source at all; clicks feed the pet.
 
-## In both modes
+## In every mode
 
 - **No analytics, no telemetry, no Steamworks.** `Telemetry.gd` and `AbTest.gd` are no-op stubs in this edition and
   there is no GodotSteam addon.
@@ -53,6 +55,17 @@ Everything in this table is only **read**. When Claude hits a usage limit the he
 
 The usage % (Claude's session bar, Codex / Antigravity bars) appears a few minutes after you start using your AI agent;
 until then, the bar shows live tokens eaten.
+
+## Pet-Only Mode
+
+Offered (and ticked) in the first-launch picker when no AI agent was found; saved as `"pet_only": true` in `window.json`.
+Finding that out is Default Mode's look at the agent folders above, so it happens once, before you press Start.
+Strict Privacy Mode does not look for agents, so its picker does not offer this.
+
+From then on nothing in the Default Mode table is opened, listed or read, WSL is not asked, no request goes to
+Anthropic, and the Strict Privacy Mode listener is not opened either. Each click on the pet adds 10,000 tokens to its own count
+(`TokenEngine.feed_coin`). Ticking an agent under Settings → Number of agents ends this mode and starts Default Mode
+(or Strict Privacy Mode, if that is on).
 
 ## Strict Privacy Mode
 

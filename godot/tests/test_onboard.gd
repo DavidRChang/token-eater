@@ -244,7 +244,7 @@ func _test_main() -> void:
 
 
 ## [4] 全新的 Windows 電腦開試玩版：沒有 ~/.claude、~/.codex、Antigravity（2026-12-10）。
-## 選擇畫面先勾 Claude Code → 玩家改選 Codex → Codex 那隻蓋被子寫「還沒找到 Codex」（不是「開 Codex」）→ 裝好、第一次用：那句換掉、
+## 選擇畫面先勾「只想養寵物」→ 玩家改選 Codex → Codex 那隻蓋被子寫「還沒找到 Codex」（不是「開 Codex」）→ 裝好、第一次用：那句換掉、
 ## 第一個 session 從頭算、醒來吃。中間不插 Claude 的免費重置券。家目錄全在暫存，不碰玩家的資料夾。
 func _test_fresh_demo() -> void:
 	print("[4] 新電腦、試玩版：什麼 AI 都還沒有")
@@ -269,13 +269,13 @@ func _test_fresh_demo() -> void:
 	_check(not true in found.values(), "一家都還沒找到（%s）" % [found])
 	var picker := AgentPicker.new()
 	picker.setup(Accounts.services(), found, "", {})
-	_check(picker.choice() == {"claude": true, "codex": false, "antigravity": false}, "一家都沒找到：先勾 Claude Code（%s）" % [picker.choice()])
+	_check(picker.choice() == {"claude": false, "codex": false, "antigravity": false, AgentPicker.PET_ONLY: true}, "一家都沒找到：先勾「只想養寵物」（%s）" % [picker.choice()])
 	var got := {}
 	picker.picked.connect(func(c: Dictionary) -> void: got.merge(c))
-	picker.pick_for_test({"claude": false, "codex": true})
+	picker.pick_for_test({AgentPicker.PET_ONLY: false, "codex": true})
 	picker.free()
-	_check(got == {"claude": false, "codex": true, "antigravity": false}, "改選 Codex、按開始（%s）" % [got])
-	for s in got:
+	_check(got == {"claude": false, "codex": true, "antigravity": false, AgentPicker.PET_ONLY: false}, "改選 Codex、按開始（%s）" % [got])
+	for s in Accounts.services():
 		cfg.agents[s] = got[s]
 	var hens := Accounts.hens(cfg, accts)
 	_check(hens.size() == 1 and hens[0].service == "codex" and hens[0].get("placeholder", false) and Accounts.same_dir(String(hens[0].dir), codex),

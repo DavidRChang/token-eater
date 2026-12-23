@@ -5,12 +5,12 @@ extends RefCounted
 ##     its pet.json "personality" (CustomPets.personality_of), else CUSTOM_DEFAULT; the player can pick any of the 11 on
 ##     the Pets tab (set_personality), and that pick wins.
 ##   Friendship: 0..MAX_PTS points per pet, PTS_PER_HEART a heart -> 0..10 hearts. Points only go up: nothing decays.
-##     award(pet, action)  once per calendar day per pet: greet +15, pet +25, dance +15, dress +15, reset +25
+##     award(pet, action)  once per calendar day per pet: greet +15, pet +25, rub +15, dance +15, dress +15, reset +25
 ##     eat(pet, tokens)    +1 per TOKENS_PER_PT tokens, at most EAT_CAP points a day per pet
 ##   Colours: 6 tiers (TIER_COLORS) by hearts: 0-1 blue, 2-3 green, 4-5 yellow, 6-7 red, 8-9 purple, 10 iridium (hearts only, no star: David 2026-12-13).
 ##   Dialogue band (PetQuips): low 0-3, mid 4-7, high 8-10.
 ## Saved in <data_dir>/pet_bonds.json (sealed in packaged builds, SaveSeal), one entry per pet id:
-##   {pts, daily_date, daily_flags: {greet, pet, dance, dress, reset: true, eat: points today}, tok, custom_personality}
+##   {pts, daily_date, daily_flags: {greet, pet, rub, dance, dress, reset: true, eat: points today}, tok, custom_personality}
 ## Main calls open(path) in real play; without it (tests, tail mode, recordings) everything stays in memory.
 ## The Chinese personality names are the translation keys (Lang.gd); English / Japanese / Korean are in godot/i18n/.
 
@@ -50,7 +50,7 @@ const OF_PET := {
 const MAX_PTS := 1000
 const PTS_PER_HEART := 100
 const MAX_HEARTS := 10
-const AWARDS := {"greet": 15, "pet": 25, "dance": 15, "dress": 15, "reset": 25}   # each once a day per pet
+const AWARDS := {"greet": 15, "pet": 25, "rub": 15, "dance": 15, "dress": 15, "reset": 25}   # each once a day per pet
 const TOKENS_PER_PT := 50000
 const EAT_CAP := 30                          # points a day per pet from eating
 const TIER_COLORS := [Color("#4A90E2"), Color("#4CAF50"), Color("#F5B82E"), Color("#E84A5F"), Color("#9B59B6"), Color("#D896FF")]

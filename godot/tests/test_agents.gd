@@ -4,7 +4,7 @@ extends SceneTree
 ## 全部在暫存目錄：HOME／USERPROFILE、CLAUDE_CONFIG_DIR、CODEX_HOME、GROK_HOME、ANTIGRAVITY_HOME 都指到假的，存檔資料夾同 --data-dir，不碰玩家的資料夾、存檔。
 ## [1] Accounts.hens：哪幾隻有雞、誰住主視窗、找不到的那家給佔位的
 ## [2] AppConfig：新玩家要選、舊玩家不用；agents 存得回來
-## [3] AgentPicker：找得到的先勾、一家都沒有就勾 Claude Code、一家都不勾不能開始
+## [3] AgentPicker：找得到的先勾、一家都沒有就先勾「只想養寵物」（test_pet_only.gd）、一家都不勾不能開始
 ## [4] 真的 Main，只用 Codex：主視窗那隻跟 Codex（不開 Claude 的 SessionUsage、Claude 的硬幣不算她的），設定頁開回 Claude 再關掉，最後一隻關不掉；
 ##     Codex Weekly 開關（主視窗那格、旁邊那隻的細條，不用重開）；Claude 的免費重置券（2026-12-06 Boss 交接單 4.1）：只用 Codex、
 ##     勾了 Claude 但這台沒有 Claude → 不插；找到 Claude 才插；關掉 Claude → 券、氣泡、繞飛、「復原」都收
@@ -155,7 +155,7 @@ func _test_picker() -> void:
 	p.queue_free()
 	var q := AgentPicker.new()
 	q.setup(["claude", "codex"], {}, "")
-	_check(q.choice() == {"claude": true, "codex": false}, "一家都找不到：先勾 Claude Code")
+	_check(q.choice() == {"claude": false, "codex": false, AgentPicker.PET_ONLY: true}, "一家都找不到：先勾「只想養寵物」")
 	q.free()
 	var r := AgentPicker.new()
 	r.setup(["claude", "codex"], {"claude": true, "codex": true}, "", {"claude": false})

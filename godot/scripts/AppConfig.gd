@@ -146,6 +146,7 @@ var agents := {}            # 玩家用哪幾家（2026-12-04 David：第一次�
 var hen_count := {}         # 每家幾隻雞（2026-12-05 David：設定頁那家勾著時旁邊一個 1／2／3 下拉，預設 1）：service → 1..Accounts.MAX_HENS（存 window.json；沒有 = 1）。
                             # 那家照字母前幾個帳號各一隻，這台電腦的帳號不夠就給佔位的（Accounts.hens）
 var agents_picked := true   # 選過了（第一次開的選擇畫面按過「開始」）。新玩家（還沒有 window.json）= false；舊玩家的 window.json 沒寫 = 當作選過
+var pet_only := false       # Pet-Only Mode ("I haven't installed an AI agent yet" in the AgentPicker): no agent folder is looked at, clicks feed the pet (window.json)
 var starter_picked := true  # first-launch starter pet picker done (StarterPicker). New player (no window.json) = false; an old window.json without the key = done
 var starter_picker := false  # --starter-picker: open the starter pet picker this launch too (preview; the pick is applied and saved as usual)
 var agent_picker := false   # --agent-picker：這次照樣開選擇畫面（預覽用；選了照常存）
@@ -293,6 +294,7 @@ static func load_default() -> AppConfig:
 				for k in hc:
 					if String(k) in Accounts.SERVICES and (hc[k] is float or hc[k] is int):
 						c.hen_count[String(k)] = clampi(int(hc[k]), 1, Accounts.MAX_HENS)
+			c.pet_only = w.get("pet_only", false) is bool and w.get("pet_only", false)
 			c.starter_picked = bool(w.get("starter_picked", true))   # existing players have no key: never asked
 			c.agents_picked = bool(w.get("agents_picked", true))   # 舊玩家沒寫這個鍵：當作選過，不跳選擇畫面
 			var al = w.get("account_letters")
@@ -585,6 +587,8 @@ func save_window() -> void:
 	if not agents.is_empty():
 		d["agents"] = agents
 	d["agents_picked"] = agents_picked
+	if pet_only:
+		d["pet_only"] = true
 	d["starter_picked"] = starter_picked
 	if not account_letters.is_empty():
 		d["account_letters"] = account_letters
@@ -595,6 +599,11 @@ func save_window() -> void:
 		d["reset_used"] = reset_used
 	f.store_string(JSON.stringify(d, "  ", false) + "
 ")
+
+
+## May the game look at the AI agents' folders (~/.claude, ~/.codex, ...)? Not in Strict Privacy Mode, not in Pet-Only Mode.
+func reads_agents() -> bool:
+	return not strict_privacy and not pet_only
 
 
 ## Open-source edition: the OTel port, kept in the unprivileged range.
