@@ -1,7 +1,10 @@
 extends RefCounted
 ## Main 以 preload 取用（不註冊 class_name：headless 跑法沒有編輯器的全域類別快取）。
 ## 整窗滑鼠穿透開關（跨平台包裝）。
-## macOS / Linux：Godot 的 WINDOW_FLAG_MOUSE_PASSTHROUGH 就會穿到別的 app。
+## macOS：Godot 的 WINDOW_FLAG_MOUSE_PASSTHROUGH 就會穿到別的 app。
+## Linux (X11; on a Wayland desktop the game runs through XWayland): there the game does not hear about the mouse while it
+## is over another app, so a window that lets every click through would never notice the mouse coming back. The window gets
+## its clickable areas instead (set_areas) and the X server lets the clicks everywhere else through.
 ## Windows：那個旗標只回 HTTRANSPARENT（僅同一程式的視窗有效），要改 WS_EX_TRANSPARENT 才穿得到 Chrome；
 ## GDScript 沒有 Win32 FFI，所以用 OS.execute_with_pipe 常駐一個 PowerShell 小幫手（tools/win_passthrough.ps1），
 ## 走 stdin 送指令。小幫手約 1 秒才起來，之前送的行會在管線裡排隊，起來就補套。
@@ -14,14 +17,24 @@ static var _shared_pid := -1
 static var _shared_refs := 0          # 接在上面的視窗數
 static var _shared_main_hwnd := 0     # 小幫手開的時候給的 -Hwnd（主視窗）："top"（hwnd 0）拉的就是它
 
+const NOWHERE := Vector2i(-100000, -100000)
+const STILL_SEC := 3.0                # XWayland: a mouse that has not moved for this long counts as gone (mouse_position)
+static var _x11 := DisplayServer.get_name() == "X11"
+static var _xwayland := _x11 and OS.get_environment("WAYLAND_DISPLAY") != ""
+static var _mouse_at := NOWHERE
+static var _mouse_moved := 0          # msec
+
 var _hwnd := 0       # 這個視窗的原生 handle（set 指令帶這個）
 var _started := false   # 這一份接上共用小幫手了（stop 只扣一次）
 var _on := false   # 最後一次送出的狀態，reapply 用
 var _win := DisplayServer.MAIN_WINDOW_ID   # 管哪個視窗（第二隻雞 CodexCoop 是另一個原生視窗，2026-11-23）
+var _window: Window
+var _areas: Array[Rect2i] = [Rect2i()]   # X11: the areas the X server has now (empty ones are never sent: this = nothing sent yet)
 
 
-func start(repo_root: String, window_id := DisplayServer.MAIN_WINDOW_ID) -> void:
-	_win = window_id
+func start(repo_root: String, window: Window) -> void:
+	_window = window
+	_win = window.get_window_id()
 	if OS.get_name() != "Windows" or DisplayServer.get_name() == "headless":
 		return   # headless（回放／測試）沒有視窗，別白開小幫手
 	var hwnd := DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE, _win)
@@ -119,7 +132,73 @@ func set_passthrough(on: bool) -> void:
 
 ## 視窗改大小後 Godot 可能重寫 ex-style，把最後狀態再送一次。
 func reapply() -> void:
-	set_passthrough(_on)
+	if not _x11:   # there the areas stay set (set_areas)
+		set_passthrough(_on)
+
+
+# ---------------------------------------------------------------- X11: clickable areas
+
+## The window takes the mouse by its areas (set_areas), not as a whole (set_passthrough).
+static func by_areas() -> bool:
+	return _x11
+
+
+## Where the mouse is on the screen. Under XWayland the position just stops when the mouse goes on to a Wayland app, and no
+## event says so: after STILL_SEC without a move it is NOWHERE, or what it touched last would stay hovered for good.
+static func mouse_position() -> Vector2i:
+	var at := DisplayServer.mouse_get_position()
+	if not _xwayland:
+		return at
+	var now := Time.get_ticks_msec()
+	if at != _mouse_at:
+		_mouse_at = at
+		_mouse_moved = now
+	return at if now - _mouse_moved < STILL_SEC * 1000.0 else NOWHERE
+
+
+## Every frame: these areas of the window (interface coordinates) take the mouse, the rest lets it through.
+func set_areas(rects: Array[Rect2]) -> void:
+	var k := _window.content_scale_factor
+	var all := Rect2i(Vector2i.ZERO, _window.size)
+	var px: Array[Rect2i] = []
+	for r in rects:
+		var a := Vector2i((r.position * k).floor())
+		var box := Rect2i(a, Vector2i((r.end * k).ceil()) - a).intersection(all)
+		if r.has_area() and box.has_area():
+			px.append(box)
+	if px == _areas:
+		return
+	_areas = px
+	_window.mouse_passthrough = px.is_empty()   # an empty polygon would mean: the whole window takes the mouse
+	_window.mouse_passthrough_polygon = polygon_of(px)
+
+
+## One closed line around all the areas. What it goes around twice is outside again (even-odd rule), so areas that overlap
+## (the pet sits in her nest) are first cut into rows that do not. The way from one piece to the next runs along x = 0,
+## there and back.
+static func polygon_of(areas: Array[Rect2i]) -> PackedVector2Array:
+	var cuts := {}
+	for r in areas:
+		cuts[r.position.y] = true
+		cuts[r.end.y] = true
+	var ys := cuts.keys()
+	ys.sort()
+	var out := PackedVector2Array()
+	for i in ys.size() - 1:
+		var top: int = ys[i]
+		var bottom: int = ys[i + 1]
+		var row := areas.filter(func(r: Rect2i) -> bool: return r.position.y <= top and r.end.y >= bottom)
+		row.sort_custom(func(a: Rect2i, b: Rect2i) -> bool: return a.position.x < b.position.x)
+		var spans: Array[Vector2i] = []   # left, right
+		for r: Rect2i in row:
+			if not spans.is_empty() and r.position.x <= spans[-1].y:
+				spans[-1].y = maxi(spans[-1].y, r.end.x)
+			else:
+				spans.append(Vector2i(r.position.x, r.end.x))
+		for s in spans:
+			out.append_array([Vector2(0, top), Vector2(s.x, top), Vector2(s.y, top), Vector2(s.y, bottom), Vector2(s.x, bottom),
+				Vector2(s.x, top), Vector2(0, top)])
+	return out
 
 
 ## 把視窗拉到所有置頂視窗最上面、不搶焦點：hwnd = 0 是主視窗（合成時母雞要蓋過收藏頁），不然是那個視窗的原生 handle

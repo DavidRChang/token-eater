@@ -1,21 +1,24 @@
-r"""Build the Windows x64 GitHub Release zip of Token Eater (Open Source Edition).
+r"""Build the GitHub Release package of Token Eater (Open Source Edition): the Windows x64 zip or the Linux x86_64 tar.gz.
 
-    python tools/build_release.py           # version = godot/project.godot config/version ("0.3" -> 0.3.0)
+    python tools/build_release.py           # Windows; version = godot/project.godot config/version ("0.3" -> 0.3.0)
     python tools/build_release.py 0.3.0     # the same, but stop if the project says another version
+    python tools/build_release.py --linux   # Linux (from any system: Godot exports it with its stock templates)
 
-1. Checks: godot/export_presets.cfg has the "Windows Desktop" preset (no PCK encryption, exe in build/oss/windows/)
-   and its file / product version is <version>.0.
+1. Checks: godot/export_presets.cfg has the "Windows Desktop" / "Linux" preset (no PCK encryption, exe in
+   build/oss/windows/ or build/oss/linux/) and, on Windows, its file / product version is <version>.0.
 2. tools/prepare_export.py rebuilds godot/bundle/ from scratch (nothing stale gets exported).
-3. Godot --import, then --export-release "Windows Desktop" -> build/oss/windows/TokenEaterOpen.exe.
+3. Godot --import, then --export-release -> build/oss/windows/TokenEaterOpen.exe or build/oss/linux/TokenEaterOpen.x86_64.
 4. Audit of the exe's embedded PCK: every file in it is a file of this repo (or Godot's import of one); no tests;
    bundle/ holds exactly what prepare_export.py copies, byte for byte; no absolute user paths in text files.
 5. build/release/TokenEater-v<version>-win64/ and its .zip (sorted entries; timestamps from SOURCE_DATE_EPOCH, else
    1980-01-01) + build/release/SHA256SUMS.txt (the zip, and the exe inside it).
+   Linux: TokenEater-v<version>-linux-x86_64/, its .tar.gz (the exe is executable in it) and SHA256SUMS-linux.txt.
 
-The zip holds the exe, Run-Strict-Privacy-OTel.bat, README / LICENSE / PRIVACY / OBS guide and
-THIRD_PARTY_NOTICES.txt (Godot Engine and its components, the Fredoka font).
+The package holds the exe, README / LICENSE / PRIVACY / OBS guide and THIRD_PARTY_NOTICES.txt (Godot Engine and its
+components, the Fredoka font); the zip also Run-Strict-Privacy-OTel.bat.
 Exits 1 with a message on any failure. Godot 4.7: $GODOT, else C:\Godot_v4.7.2-stable_win64.exe, else "godot".
 """
+import gzip
 import hashlib
 import os
 import re
@@ -23,6 +26,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import zipfile
@@ -31,14 +35,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GODOT_DIR = ROOT / "godot"
 DEFAULT_GODOT = r"C:\Godot_v4.7.2-stable_win64.exe"
-PRESET = "Windows Desktop"
-EXE_REL = "build/oss/windows/TokenEaterOpen.exe"
-EXE_NAME = "TokenEaterOpen.exe"
+WINDOWS = {"preset": "Windows Desktop", "exe": "build/oss/windows/TokenEaterOpen.exe", "package": "win64",
+           "archive": ".zip", "sums": "SHA256SUMS.txt"}
+LINUX = {"preset": "Linux", "exe": "build/oss/linux/TokenEaterOpen.x86_64", "package": "linux-x86_64",
+         "archive": ".tar.gz", "sums": "SHA256SUMS-linux.txt"}
 DOCS = [("README.md", "README.md"), ("LICENSE", "LICENSE"), ("docs/PRIVACY.md", "PRIVACY.md"),
         ("docs/OBS_STREAMER_GUIDE.md", "OBS_STREAMER_GUIDE.md")]
 NEEDED_IN_BUNDLE = ["config.json", "prizes.json", "reset_offers.json", "win_passthrough.ps1"]
 ENGINE_FILES = {"project.binary", "icudt_godot.dat"}   # written by Godot's exporter (settings, ICU text data)
-ZIP_EPOCH_MIN = 315532800   # 1980-01-01 00:00:00 UTC, the earliest time a zip entry can hold
+EPOCH_MIN = 315532800   # 1980-01-01 00:00:00 UTC, the earliest time a zip entry can hold
 GODOT_TIMEOUT_SEC = 1800
 
 # Double-click launcher. ASCII only, CRLF. No parentheses inside echo lines (cmd would end the block there).
@@ -158,7 +163,7 @@ def project_version() -> str:
     return ".".join(parts + ["0"] * (3 - len(parts)))
 
 
-def windows_preset() -> dict:
+def export_preset(preset: str) -> dict:
     path = GODOT_DIR / "export_presets.cfg"
     if not path.is_file():
         raise ReleaseError("godot/export_presets.cfg is missing")
@@ -171,16 +176,17 @@ def windows_preset() -> dict:
             k, v = line.split("=", 1)
             cur[k.strip()] = v.strip().strip('"')
     for name, sec in sections.items():
-        if re.fullmatch(r"preset\.\d+", name) and sec.get("name") == PRESET:
+        if re.fullmatch(r"preset\.\d+", name) and sec.get("name") == preset:
             return {**sec, **sections.get(name + ".options", {})}
-    raise ReleaseError(f'godot/export_presets.cfg has no "{PRESET}" preset')
+    raise ReleaseError(f'godot/export_presets.cfg has no "{preset}" preset')
 
 
-def check_preset(version: str) -> None:
-    p = windows_preset()
-    want = {"platform": PRESET, "encrypt_pck": "false", "encrypt_directory": "false",
-            "export_path": "../" + EXE_REL, "binary_format/embed_pck": "true",
-            "application/file_version": version + ".0", "application/product_version": version + ".0"}
+def check_preset(target: dict, version: str) -> None:
+    p = export_preset(target["preset"])
+    want = {"platform": target["preset"], "encrypt_pck": "false", "encrypt_directory": "false",
+            "export_path": "../" + target["exe"], "binary_format/embed_pck": "true", "binary_format/architecture": "x86_64"}
+    if target is WINDOWS:
+        want.update({"application/file_version": version + ".0", "application/product_version": version + ".0"})
     wrong = [f'{k} = "{p.get(k, "")}" (want "{v}")' for k, v in want.items() if p.get(k, "") != v]
     if wrong:
         raise ReleaseError("export preset does not match this release:\n    " + "\n    ".join(wrong))
@@ -272,7 +278,7 @@ def audit(exe: Path) -> int:
 
 # ---------------------------------------------------------------------------------------------------- 5. package
 
-def third_party_notices(exe_godot: str) -> str:
+def third_party_notices(exe_godot: str, exe_name: str) -> str:
     with tempfile.TemporaryDirectory(prefix="te_notices_") as tmp:
         proj = Path(tmp)
         (proj / "project.godot").write_text("config_version=5\n", encoding="utf-8")
@@ -286,7 +292,7 @@ def third_party_notices(exe_godot: str) -> str:
     sep = "\n" + "=" * 100 + "\n"
     return sep.join([
         "Token Eater (Open Source Edition) - third-party notices\n\n"
-        "The game's own code is MIT (LICENSE); its art is covered by LICENSE too. TokenEaterOpen.exe also contains:\n"
+        f"The game's own code is MIT (LICENSE); its art is covered by LICENSE too. {exe_name} also contains:\n"
         "  1. Godot Engine and the components compiled into it (MIT and others, below)\n"
         "  2. Fredoka font (SIL Open Font License 1.1)\n",
         "1. " + godot.strip() + "\n",
@@ -294,9 +300,12 @@ def third_party_notices(exe_godot: str) -> str:
     ]).replace("\r\n", "\n")
 
 
+def package_epoch() -> int:
+    return max(int(os.environ.get("SOURCE_DATE_EPOCH", EPOCH_MIN)), EPOCH_MIN)
+
+
 def write_zip(stage: Path, zip_path: Path, pkg: str) -> None:
-    epoch = max(int(os.environ.get("SOURCE_DATE_EPOCH", ZIP_EPOCH_MIN)), ZIP_EPOCH_MIN)
-    stamp = time.gmtime(epoch)[:6]
+    stamp = time.gmtime(package_epoch())[:6]
     tmp = zip_path.with_suffix(".zip.tmp")
     with zipfile.ZipFile(tmp, "w") as zf:
         for fp in sorted(p for p in stage.rglob("*") if p.is_file()):
@@ -312,9 +321,25 @@ def write_zip(stage: Path, zip_path: Path, pkg: str) -> None:
     os.replace(tmp, zip_path)
 
 
+def write_tar_gz(stage: Path, tar_path: Path, pkg: str, exe_name: str) -> None:
+    epoch = package_epoch()
+    tmp = tar_path.with_suffix(".gz.tmp")
+    with open(tmp, "wb") as raw, gzip.GzipFile("", "wb", 9, raw, mtime=epoch) as gz, tarfile.open(fileobj=gz, mode="w") as tf:
+        for fp in sorted(p for p in stage.rglob("*") if p.is_file()):
+            rel = fp.relative_to(stage).as_posix()
+            ti = tarfile.TarInfo(f"{pkg}/{rel}")
+            ti.size, ti.mtime, ti.mode = fp.stat().st_size, epoch, 0o755 if rel == exe_name else 0o644
+            with open(fp, "rb") as f:
+                tf.addfile(ti, f)
+    os.replace(tmp, tar_path)
+
+
 def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)   # keep our lines in order with the child processes' output
     args = [a for a in sys.argv[1:] if a.strip()]
+    target = LINUX if "--linux" in args else WINDOWS
+    args = [a for a in args if a != "--linux"]
+    preset, exe_name = target["preset"], Path(target["exe"]).name
     version = project_version()
     if args:
         asked = args[0].lstrip("vV")
@@ -323,27 +348,27 @@ def main() -> int:
         if asked != version:
             raise ReleaseError(f"asked for {asked}, but godot/project.godot says {version}: bump config/version (and the export presets) first")
     exe_godot = godot_exe()
-    pkg = f"TokenEater-v{version}-win64"
-    print(f"Token Eater (Open Source Edition) {version} -> build/release/{pkg}.zip   (Godot: {exe_godot})")
+    pkg = f"TokenEater-v{version}-{target['package']}"
+    print(f"Token Eater (Open Source Edition) {version} -> build/release/{pkg}{target['archive']}   (Godot: {exe_godot})")
 
     print("[1/5] export preset + version")
-    check_preset(version)
+    check_preset(target, version)
 
     print("[2/5] godot/bundle/ (tools/prepare_export.py)")
     r = subprocess.run([sys.executable, str(ROOT / "tools" / "prepare_export.py")], cwd=ROOT)
     if r.returncode != 0:
         raise ReleaseError(f"prepare_export.py failed (exit {r.returncode})")
 
-    print(f'[3/5] Godot import + export "{PRESET}"')
-    out_exe = ROOT / EXE_REL
+    print(f'[3/5] Godot import + export "{preset}"')
+    out_exe = ROOT / target["exe"]
     out_exe.parent.mkdir(parents=True, exist_ok=True)
     if out_exe.exists():
         out_exe.unlink()
     run([exe_godot, "--headless", "--path", str(GODOT_DIR), "--import"], "Godot import")
-    run([exe_godot, "--headless", "--path", str(GODOT_DIR), "--export-release", PRESET], "Godot export")
+    run([exe_godot, "--headless", "--path", str(GODOT_DIR), "--export-release", preset], "Godot export")
     if not out_exe.is_file():
-        raise ReleaseError(f"Godot reported success but {EXE_REL} was not written (are the 4.7 export templates installed?)")
-    print(f"      {EXE_REL}  {out_exe.stat().st_size / 2**20:.1f} MB")
+        raise ReleaseError(f"Godot reported success but {target['exe']} was not written (are the 4.7 export templates installed?)")
+    print(f"      {target['exe']}  {out_exe.stat().st_size / 2**20:.1f} MB")
 
     print("[4/5] audit of the embedded PCK")
     n = audit(out_exe)
@@ -355,19 +380,23 @@ def main() -> int:
     if stage.exists():
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
-    shutil.copyfile(out_exe, stage / EXE_NAME)
-    (stage / "Run-Strict-Privacy-OTel.bat").write_bytes(STRICT_BAT.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
+    shutil.copyfile(out_exe, stage / exe_name)
+    if target is WINDOWS:
+        (stage / "Run-Strict-Privacy-OTel.bat").write_bytes(STRICT_BAT.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
     for src, dst in DOCS:
         shutil.copyfile(ROOT / src, stage / dst)
-    (stage / "THIRD_PARTY_NOTICES.txt").write_text(third_party_notices(exe_godot), encoding="utf-8", newline="\n")
-    zip_path = release / f"{pkg}.zip"
-    write_zip(stage, zip_path, pkg)
-    zip_sha, exe_sha = sha256_file(zip_path), sha256_file(stage / EXE_NAME)
-    (release / "SHA256SUMS.txt").write_text(f"{zip_sha}  {zip_path.name}\n{exe_sha}  {pkg}/{EXE_NAME}\n",
-                                            encoding="utf-8", newline="\n")
-    print(f"\n  {zip_path}  {zip_path.stat().st_size / 2**20:.1f} MB")
-    print(f"  SHA256  {zip_sha}  {zip_path.name}")
-    print(f"  SHA256  {exe_sha}  {pkg}/{EXE_NAME}")
+    (stage / "THIRD_PARTY_NOTICES.txt").write_text(third_party_notices(exe_godot, exe_name), encoding="utf-8", newline="\n")
+    archive = release / f"{pkg}{target['archive']}"
+    if target is WINDOWS:
+        write_zip(stage, archive, pkg)
+    else:
+        write_tar_gz(stage, archive, pkg, exe_name)
+    archive_sha, exe_sha = sha256_file(archive), sha256_file(stage / exe_name)
+    (release / target["sums"]).write_text(f"{archive_sha}  {archive.name}\n{exe_sha}  {pkg}/{exe_name}\n",
+                                          encoding="utf-8", newline="\n")
+    print(f"\n  {archive}  {archive.stat().st_size / 2**20:.1f} MB")
+    print(f"  SHA256  {archive_sha}  {archive.name}")
+    print(f"  SHA256  {exe_sha}  {pkg}/{exe_name}")
     return 0
 
 
