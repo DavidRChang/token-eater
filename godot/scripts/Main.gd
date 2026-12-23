@@ -10,6 +10,7 @@ extends Node2D
 ##
 ## 滑鼠穿透不用 mouse_passthrough_polygon（Windows 上多邊形以外不會畫），改整窗穿透開關（WinPassthrough：
 ## 不裁切繪製）：每幀讀全域游標，落在雞／窩（含蛋）上就關穿透（視窗吃事件），否則開穿透，點擊直接到底下的 app。
+## Linux (X11) is the exception: the window hands the X server its clickable areas as that polygon (WinPassthrough.set_areas).
 ## 頭上計數、浮字、倒數、硬幣、HUD 都只看不點。
 ##
 ## 縮放：雞、窩、蛋、計數與浮字都掛在 World 底下，World.scale = zoom，視窗同步改成 BASE_WINDOW × zoom，
@@ -418,7 +419,7 @@ func _ready() -> void:
 	else:
 		_place_window_bottom_right(screen)
 		Onboard.mark("window")
-	_pass.start(AppConfig.repo_root())
+	_pass.start(AppConfig.repo_root(), get_window())
 	get_window().size_changed.connect(_pass.reapply)   # 改視窗大小後 ex-style 可能被洗掉，重送一次
 	_update_passthrough()
 	_fps_live = _fps_wanted()
@@ -821,8 +822,7 @@ func _hungry_tick() -> void:
 		if hungry_hover_override >= 0:
 			over = hungry_hover_override == 1
 		else:
-			var win_point := Vector2(DisplayServer.mouse_get_position() - DisplayServer.window_get_position()) / get_window().content_scale_factor
-			over = r.has_point(world.to_local(win_point))
+			over = r.has_point(world.to_local(_mouse_point()))
 	if not over:
 		if _hungry_tip != null and _hungry_tip.visible:
 			_hungry_tip.visible = false
@@ -955,7 +955,7 @@ func _tip_tick() -> void:
 	if tip_hover_override >= 0:
 		over = tip_hover_override == 1
 	else:
-		var win_point := Vector2(DisplayServer.mouse_get_position() - DisplayServer.window_get_position()) / get_window().content_scale_factor
+		var win_point := _mouse_point()
 		over = (_usage_bar.get_parent() as Control).get_global_rect().has_point(win_point) or (_tip.visible and _tip.get_rect().has_point(win_point))
 	if not over:
 		_tip_dismissed = false
@@ -1309,7 +1309,7 @@ func _place_session_wait() -> void:
 		return
 	if _bed:
 		_bed.position = hen.position
-	_wait_tip.visible = _wait_hint_at(Vector2(DisplayServer.mouse_get_position() - DisplayServer.window_get_position()) / get_window().content_scale_factor)   # 滑過提示才出 ⓘ 的說明（介面座標）
+	_wait_tip.visible = _wait_hint_at(_mouse_point())   # 滑過提示才出 ⓘ 的說明（介面座標）
 	var win := _win_size()
 	var w := minf(260.0, win.x - 16.0)
 	_session_wait.custom_minimum_size.x = w
@@ -1551,9 +1551,7 @@ func _tk_win(h: Node) -> Vector2:
 
 
 func _tk_mouse(h: Node) -> Vector2:
-	if h == self:
-		return Vector2(DisplayServer.mouse_get_position() - DisplayServer.window_get_position()) / get_window().content_scale_factor
-	return Vector2(DisplayServer.mouse_get_position() - (h as Window).position) / (h as Window).content_scale_factor
+	return _mouse_point() if h == self else (h as CoopHen).mouse_point()
 
 
 ## 券要換視窗住了（主視窗換人跟、Claude 那個視窗要收掉）：畫在舊視窗的券、氣泡、「復原」馬上收，_sync_coops 最後在新的視窗重插。
@@ -1590,7 +1588,7 @@ func _wire_claude_side(c: CoopHen, prev: Dictionary) -> void:
 	c.ask_clicked.connect(_jump_to_waiting)
 	c.extra_pressed.connect(_toggle_ticket_tip)
 	c.extra_hit = func(p: Vector2) -> bool: return _ticket_host == c and _ticket_at_any(p)
-	c.extra_ui = func(wp: Vector2) -> bool: return _ticket_ui_host == c and _ticket_ui_at_any(wp)
+	c.extra_areas = _ticket_areas.bind(c)
 
 
 func _on_side_session(pct: float, resets_at: float) -> void:
@@ -1924,17 +1922,16 @@ func _ticket_at_any(p: Vector2) -> bool:
 	return _ticket_prop != null and _ticket_prop.visible and _ticket_rect().grow(4.0).has_point(p)
 
 
-## 視窗座標：券的氣泡、或（手上有券時）睡著的提示——這兩塊要接滑鼠。
-func _ticket_ui_at(win_point: Vector2) -> bool:
-	if _ticket_ui_host == self and _ticket_ui_at_any(win_point):
-		return true
-	return _nap_panel != null and _ticket_mine() and _nap_panel.get_rect().has_point(win_point)
-
-
-func _ticket_ui_at_any(win_point: Vector2) -> bool:
-	if _ticket_tip != null and _ticket_tip.visible and _ticket_tip.get_rect().has_point(win_point):
-		return true
-	return _undo_note != null and _undo_note.visible and _undo_note.get_rect().has_point(win_point)
+## 那個視窗裡券的部分哪幾塊要接滑鼠（視窗座標）：券、券的氣泡、「復原」。
+func _ticket_areas(h: Node) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	if _ticket_host == h and _ticket_prop != null and _ticket_prop.visible:
+		out.append((h.world as Node2D).global_transform * _ticket_rect().grow(4.0))
+	if _ticket_ui_host == h:
+		for ui: Control in [_ticket_tip, _undo_note]:
+			if ui != null and ui.visible:
+				out.append(ui.get_rect())
+	return out
 
 
 ## 手上有券、而且 Claude 住主視窗（睡著的提示、睡前券繞一圈是主視窗這隻的事）。
@@ -4335,23 +4332,49 @@ func _nest_rect() -> Rect2:
 	return nest.get_transform() * nest.get_rect() if nest.texture else Rect2(nest.position, Vector2.ZERO)
 
 
-## 這個視窗座標點有沒有落在會接滑鼠的東西上（雞、窩、蛋、獎品卡、底欄）。Dashboard 是另一個視窗，不在這裡管。
+## 會接滑鼠的每一塊（視窗座標）：雞、窩、蛋、獎品卡、底欄、券、睡著的提示（手上有券時）。Dashboard 是另一個視窗，不在這裡管。
+func _hit_areas() -> Array[Rect2]:
+	var out := _ticket_areas(self)
+	out.append(_bar_rect())
+	if _nap_panel != null and _ticket_mine():
+		out.append(_nap_panel.get_rect())
+	if _session_wait != null and _wait_tip.text != "":
+		out.append(_session_wait.get_rect())
+	var on_world: Array[Rect2] = [hen.think_rect(), hen.hungry_rect(), _bed_rect(), _nest_rect()]
+	if hen.visible:
+		on_world.append(hen.hit_rect())
+	if _egg != null and not _egg.hatching:
+		on_world.append(_egg.hit_rect())
+	if _card_alive() and _card.visible:
+		on_world.append(_card.hit_rect())
+	if _fusion_egg != null and _fusion_egg.can_open():
+		on_world.append(_fusion_egg.hit_rect())
+	for r in on_world:
+		out.append(world.global_transform * r)
+	return out
+
+
+## 這個視窗座標點有沒有落在會接滑鼠的東西上。
 func _hit_at(win_point: Vector2) -> bool:
-	if _bar_rect().has_point(win_point) or _ticket_ui_at(win_point) or _wait_hint_at(win_point):
-		return true
-	var p := world.to_local(win_point)
-	return (hen.visible and hen.hit_rect().has_point(p)) or hen.think_rect().has_point(p) or hen.hungry_rect().has_point(p) or _bed_rect().has_point(p) or _nest_rect().has_point(p) or _egg_at(p) != null or _card_at(p) \
-		or _fusion_egg_at(p) or _ticket_at(p)
+	return _hit_areas().any(func(r: Rect2) -> bool: return r.has_point(win_point))
+
+
+## 游標在主視窗的哪裡（介面座標）。
+func _mouse_point() -> Vector2:
+	return Vector2(WinPassthrough.mouse_position() - DisplayServer.window_get_position()) / get_window().content_scale_factor
 
 
 ## 每幀依全域游標位置切整窗穿透旗標；按著雞／拖曳中整窗都接。
 func _update_passthrough() -> void:
-	var win_point := Vector2(DisplayServer.mouse_get_position() - DisplayServer.window_get_position()) / get_window().content_scale_factor
+	var win_point := _mouse_point()
 	if _egg != null:   # 滑鼠在蛋上：蛋一直抖、變亮（Juice.EGG D）
 		_egg.set_hover(egg_hover_override == 1 if egg_hover_override >= 0 else _egg_at(world.to_local(win_point)) != null)
 	if _fusion_egg != null:   # 滑鼠在合成蛋上：跟金蛋一樣一直抖、變亮
 		_fusion_egg.set_hover(_fusion_egg_at(world.to_local(win_point)))
 	_rub_at(win_point)
+	if WinPassthrough.by_areas():
+		_pass.set_areas(_hit_areas())
+		return
 	var want := not (_press_armed or _hit_at(win_point))
 	if want == _passthrough:
 		return
@@ -4401,7 +4424,7 @@ func _update_fps(delta: float) -> void:
 ## 或有任何一隻沒在歇著、有動畫／介面在動（走路換位置、整排滑、合成的材料在飛、獎品卡、券在繞、小夥伴、血條在填、連吃、俏皮話、
 ## 收藏頁、第一次開的選擇畫面）。
 func fps_active() -> bool:
-	var mouse := DisplayServer.mouse_get_position()
+	var mouse := WinPassthrough.mouse_position()
 	if fps_hover_override == 1 or (fps_hover_override < 0 and _mouse_on_main(mouse)):
 		return true
 	if fps_hover_override == 0:
@@ -4461,6 +4484,8 @@ func _apply_zoom(z: float) -> void:
 	if new_size != old_size:
 		var pos := DisplayServer.window_get_position()
 		DisplayServer.window_set_size(new_size)
+		if DisplayServer.get_name() == "X11":
+			get_window().size = new_size   # Godot's X11 does not tell the root Window: it went on drawing the old size, without the bar
 		DisplayServer.window_set_position(pos + old_size - new_size)
 	_reline_coops(in_line)
 	if _dash != null:

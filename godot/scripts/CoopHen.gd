@@ -20,7 +20,7 @@ extends Window
 ## 2026-12-10 Boss 交接單 per-hen-outfits：這隻穿自己帳號那一套（apply_outfit：寵物的角色包跟牠的家、皮膚、帽／臉／頸；
 ##   Inventory.equipped_by[account.id]，Main 給）——照用量換位置時衣服、寵物跟著帳號走。
 ## 幾何同 Main（World 400×484、窩在 (284, 480)、硬幣從左邊飛進來），縮放跟著 Main 的 zoom；開場擺在 Claude 那隻的左邊，可以拖。
-## 滑鼠穿透同 Main：每幀看全域游標，落在雞、窩、血條上才接滑鼠（Windows 另開一個 win_passthrough.ps1 小幫手管這個視窗）。
+## 滑鼠穿透同 Main：每幀看全域游標，落在雞、窩、血條上才接滑鼠（Windows 另開一個 win_passthrough.ps1 小幫手管這個視窗；Linux: WinPassthrough.set_areas）。
 ## 不是 transient：置頂的視窗 Godot 不讓它被主視窗擁有（實測報錯），跟收藏頁一樣是獨立的原生視窗。
 ## Compact Coop（2026-12-06 Boss 交接單 compact-coop-ae，David 選 A + E + 右邊的在上面）：
 ##   A 擠一點：窩跟右邊那隻的窩隔 MIN_NEST_PITCH（窩剛好碰在一起，Lv4 胖的那側貼著隔壁），兩條底欄至少隔 BAR_GAP_X（beside_pos）；
@@ -126,7 +126,7 @@ var _press_screen := Vector2i.ZERO
 var _drawn := false              # 在畫面外畫好兩幀了（之前不搬進來：Windows 改大小後第一幀會閃灰框）
 var _pending_place := Vector2i(-1, -1)
 var extra_hit := Callable()      # (World 座標) -> bool：Main 借這個視窗畫的東西（Claude 的券）也接滑鼠
-var extra_ui := Callable()       # (視窗座標) -> bool：券的氣泡、「復原」
+var extra_areas := Callable()    # () -> Array[Rect2]（視窗座標）：券、券的氣泡、「復原」
 var _press_ask := false          # 按下時她在問你：放開（沒拖）就 ask_clicked
 var _fable_bar: UsageBar         # Fable 細條（只有預設的 Claude 那隻；Main 給 set_fable）
 var _fable := {}                 # {pct, resets_at}
@@ -296,7 +296,7 @@ func _on_drawn() -> void:
 	if _drawn:
 		return
 	_drawn = true
-	_pass.start(AppConfig.repo_root(), get_window_id())
+	_pass.start(AppConfig.repo_root(), self)
 	size_changed.connect(_pass.reapply)
 	if _pending_place.x != -1 or _pending_place.y != -1:
 		position = _pending_place
@@ -1304,7 +1304,7 @@ func _process(_delta: float) -> void:
 	_feast.update(_feast_now())   # 大餐：session 變少撐滿 5 秒才降級／收牌子
 	if _bar == null:
 		return
-	var win_point := Vector2(DisplayServer.mouse_get_position() - position) / content_scale_factor   # 游標（介面座標）
+	var win_point := mouse_point()
 	_tip_tick(win_point)
 	_hungry_tick(win_point)
 	_place_bar()
@@ -1378,15 +1378,26 @@ func _wait_hint_at(win_point: Vector2) -> bool:
 
 
 ## 會接滑鼠的只有雞、被子、窩、底欄（血條＋細條）、開著的氣泡、有 ⓘ 說明的待機提示；其餘（硬幣跑道、視窗疊到隔壁那隻的部分）都穿透。
+func _hit_areas() -> Array[Rect2]:
+	var out: Array[Rect2] = [_bar.get_rect()]
+	if _tip.visible:
+		out.append(_tip.get_rect())
+	if _wait != null and _wait_tip != null and _wait_tip.text != "":
+		out.append(_wait.get_rect())
+	if extra_areas.is_valid():
+		out.append_array(extra_areas.call())
+	for r: Rect2 in [hen.hit_rect() if hen.visible else Rect2(), hen.hungry_rect(), _bed_rect(), _nest_rect()]:
+		out.append(world.global_transform * r)
+	return out
+
+
 func _hit_at(win_point: Vector2) -> bool:
-	if _bar.get_rect().has_point(win_point) or (_tip.visible and _tip.get_rect().has_point(win_point)) or _wait_hint_at(win_point):
-		return true
-	if extra_ui.is_valid() and extra_ui.call(win_point):
-		return true
-	var p := world.to_local(win_point)
-	if extra_hit.is_valid() and extra_hit.call(p):
-		return true
-	return (hen.visible and hen.hit_rect().has_point(p)) or hen.hungry_rect().has_point(p) or _bed_rect().has_point(p) or _nest_rect().has_point(p)
+	return _hit_areas().any(func(r: Rect2) -> bool: return r.has_point(win_point))
+
+
+## 游標在這個視窗的哪裡（介面座標）。
+func mouse_point() -> Vector2:
+	return Vector2(WinPassthrough.mouse_position() - position) / content_scale_factor
 
 
 ## Main 的動態 FPS（2026-12-17 perf-lag-fix）：游標在這個視窗上、正被按著／拖著、她沒在歇著、小夥伴、血條在填、連吃、俏皮話 → 要 ACTIVE_FPS。
@@ -1413,6 +1424,9 @@ func _rub_at(win_point: Vector2) -> void:
 
 func _update_passthrough(win_point: Vector2) -> void:
 	if not _drawn:
+		return
+	if WinPassthrough.by_areas():
+		_pass.set_areas(_hit_areas())
 		return
 	var want := not (_press_armed or _hit_at(win_point))
 	if want == _passthrough:
