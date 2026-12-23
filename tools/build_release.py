@@ -1,11 +1,13 @@
-r"""Build the GitHub Release package of Token Eater (Open Source Edition): the Windows x64 zip or the Linux x86_64 tar.gz.
+r"""Build the GitHub Release package of Token Eater (Open Source Edition): the Windows x64 zip, the Linux x86_64 tar.gz or
+the macOS universal .dmg.
 
     python tools/build_release.py           # Windows; version = godot/project.godot config/version ("0.3" -> 0.3.0)
     python tools/build_release.py 0.3.0     # the same, but stop if the project says another version
     python tools/build_release.py --linux   # Linux (from any system: Godot exports it with its stock templates)
+    python tools/build_release.py --macos   # macOS (only on a Mac: hdiutil makes the .dmg; .github/workflows/macos.yml)
 
-1. Checks: godot/export_presets.cfg has the "Windows Desktop" / "Linux" preset (no PCK encryption, exe in
-   build/oss/windows/ or build/oss/linux/) and, on Windows, its file / product version is <version>.0.
+1. Checks: godot/export_presets.cfg has the "Windows Desktop" / "Linux" / "macOS" preset (no PCK encryption, output in
+   build/oss/windows/, linux/ or macos/) with this version (Windows: file / product version <version>.0).
 2. tools/prepare_export.py rebuilds godot/bundle/ from scratch (nothing stale gets exported).
 3. Godot --import, then --export-release -> build/oss/windows/TokenEaterOpen.exe or build/oss/linux/TokenEaterOpen.x86_64.
 4. Audit of the exe's embedded PCK: every file in it is a file of this repo (or Godot's import of one); no tests;
@@ -13,6 +15,10 @@ r"""Build the GitHub Release package of Token Eater (Open Source Edition): the W
 5. build/release/TokenEater-v<version>-win64/ and its .zip (sorted entries; timestamps from SOURCE_DATE_EPOCH, else
    1980-01-01) + build/release/SHA256SUMS.txt (the zip, and the exe inside it).
    Linux: TokenEater-v<version>-linux-x86_64/, its .tar.gz (the exe is executable in it) and SHA256SUMS-linux.txt.
+   macOS: TokenEater-v<version>-macos-universal/ (the app from Godot's zip), its .dmg and SHA256SUMS-macos.txt.
+   Godot signs the app ad hoc. With $MACOS_SIGN_IDENTITY (a "Developer ID Application" certificate in the keychain) the
+   app and the .dmg are signed with it; with $MACOS_NOTARY_APPLE_ID, $MACOS_NOTARY_PASSWORD (an app-specific one) and
+   $MACOS_NOTARY_TEAM_ID as well, Apple notarizes the .dmg and the ticket is stapled to it.
 
 The package holds the exe, README / LICENSE / PRIVACY / OBS guide and THIRD_PARTY_NOTICES.txt (Godot Engine and its
 components, the Fredoka font); the zip also Run-Strict-Privacy-OTel.bat.
@@ -39,6 +45,9 @@ WINDOWS = {"preset": "Windows Desktop", "exe": "build/oss/windows/TokenEaterOpen
            "archive": ".zip", "sums": "SHA256SUMS.txt"}
 LINUX = {"preset": "Linux", "exe": "build/oss/linux/TokenEaterOpen.x86_64", "package": "linux-x86_64",
          "archive": ".tar.gz", "sums": "SHA256SUMS-linux.txt"}
+MACOS = {"preset": "macOS", "exe": "build/oss/macos/TokenEaterOpen.zip", "package": "macos-universal",
+         "archive": ".dmg", "sums": "SHA256SUMS-macos.txt"}
+MACOS_APP = "Token Eater.app"   # Godot names it after the project (config/name)
 DOCS = [("README.md", "README.md"), ("LICENSE", "LICENSE"), ("docs/PRIVACY.md", "PRIVACY.md"),
         ("docs/OBS_STREAMER_GUIDE.md", "OBS_STREAMER_GUIDE.md")]
 NEEDED_IN_BUNDLE = ["config.json", "prizes.json", "reset_offers.json", "win_passthrough.ps1"]
@@ -184,7 +193,12 @@ def export_preset(preset: str) -> dict:
 def check_preset(target: dict, version: str) -> None:
     p = export_preset(target["preset"])
     want = {"platform": target["preset"], "encrypt_pck": "false", "encrypt_directory": "false",
-            "export_path": "../" + target["exe"], "binary_format/embed_pck": "true", "binary_format/architecture": "x86_64"}
+            "export_path": "../" + target["exe"]}
+    if target is MACOS:
+        want.update({"binary_format/architecture": "universal",
+                     "application/short_version": version, "application/version": version})
+    else:
+        want.update({"binary_format/embed_pck": "true", "binary_format/architecture": "x86_64"})
     if target is WINDOWS:
         want.update({"application/file_version": version + ".0", "application/product_version": version + ".0"})
     wrong = [f'{k} = "{p.get(k, "")}" (want "{v}")' for k, v in want.items() if p.get(k, "") != v]
@@ -195,11 +209,17 @@ def check_preset(target: dict, version: str) -> None:
 # ---------------------------------------------------------------------------------------------------- 4. audit
 
 def pck_files(exe: Path) -> list:
-    """(path, bytes) of every file in a Godot 4 PCK embedded at the end of an exe (format 2..4, not encrypted)."""
-    data = exe.read_bytes()
-    if data[-4:] != b"GDPC":
-        raise ReleaseError(f"{exe.name}: no embedded PCK (binary_format/embed_pck must be true)")
-    base = len(data) - 12 - struct.unpack_from("<Q", data, len(data) - 12)[0]
+    """(path, bytes) of every file in a Godot 4 PCK (format 2..4, not encrypted): embedded at the end of an exe, or the one
+    in the app in Godot's macOS zip."""
+    if exe.suffix == ".zip":
+        with zipfile.ZipFile(exe) as zf:
+            data = zf.read(MACOS_APP + "/Contents/Resources/Token Eater.pck")
+        base = 0
+    else:
+        data = exe.read_bytes()
+        if data[-4:] != b"GDPC":
+            raise ReleaseError(f"{exe.name}: no embedded PCK (binary_format/embed_pck must be true)")
+        base = len(data) - 12 - struct.unpack_from("<Q", data, len(data) - 12)[0]
     if data[base:base + 4] != b"GDPC":
         raise ReleaseError(f"{exe.name}: embedded PCK header not found")
     fmt = struct.unpack_from("<I", data, base + 4)[0]
@@ -334,12 +354,45 @@ def write_tar_gz(stage: Path, tar_path: Path, pkg: str, exe_name: str) -> None:
     os.replace(tmp, tar_path)
 
 
+def sign_macos(path: Path, *options: str) -> bool:
+    identity = os.environ.get("MACOS_SIGN_IDENTITY", "")
+    if identity:
+        run(["codesign", "--force", "--timestamp", *options, "--sign", identity, str(path)], f"signing {path.name}")
+    return identity != ""
+
+
+def write_dmg(stage: Path, dmg: Path) -> None:
+    app = stage / MACOS_APP
+    sign_macos(app, "--options", "runtime")   # the hardened runtime, which notarization asks for
+    run(["codesign", "--verify", "--strict", "--deep", str(app)], "signature check")
+    (stage / "Applications").symlink_to("/Applications")   # drag the app onto it to install
+    for tries_left in (4, 3, 2, 1, 0):   # "Resource busy" comes and goes on GitHub's Macs (actions/runner-images#7522)
+        try:
+            run(["hdiutil", "create", "-volname", "Token Eater", "-srcfolder", str(stage), "-format", "UDZO", "-ov", str(dmg)],
+                "hdiutil")
+            break
+        except ReleaseError as e:
+            if not tries_left or "Resource busy" not in str(e):
+                raise
+            time.sleep(10)
+    signed = sign_macos(dmg)
+    apple_id, password, team = (os.environ.get("MACOS_NOTARY_" + k, "") for k in ("APPLE_ID", "PASSWORD", "TEAM_ID"))
+    notarize = bool(signed and apple_id and password and team)
+    print("      " + ("signed, notarizing" if notarize else "signed, NOT notarized" if signed else "signed ad hoc, NOT notarized"))
+    if notarize:
+        print(run(["xcrun", "notarytool", "submit", str(dmg), "--wait", "--apple-id", apple_id, "--password", password,
+                   "--team-id", team], "notarization"))
+        run(["xcrun", "stapler", "staple", str(dmg)], "stapling (did Apple accept it? see xcrun notarytool log)")
+
+
 def main() -> int:
     sys.stdout.reconfigure(line_buffering=True)   # keep our lines in order with the child processes' output
     args = [a for a in sys.argv[1:] if a.strip()]
-    target = LINUX if "--linux" in args else WINDOWS
-    args = [a for a in args if a != "--linux"]
-    preset, exe_name = target["preset"], Path(target["exe"]).name
+    target = MACOS if "--macos" in args else LINUX if "--linux" in args else WINDOWS
+    args = [a for a in args if a not in ("--linux", "--macos")]
+    if target is MACOS and sys.platform != "darwin":
+        raise ReleaseError("--macos needs a Mac (hdiutil, codesign): run it there, or the macOS build workflow on GitHub")
+    preset, exe_name = target["preset"], MACOS_APP if target is MACOS else Path(target["exe"]).name
     version = project_version()
     if args:
         asked = args[0].lstrip("vV")
@@ -370,7 +423,7 @@ def main() -> int:
         raise ReleaseError(f"Godot reported success but {target['exe']} was not written (are the 4.7 export templates installed?)")
     print(f"      {target['exe']}  {out_exe.stat().st_size / 2**20:.1f} MB")
 
-    print("[4/5] audit of the embedded PCK")
+    print("[4/5] audit of the PCK")
     n = audit(out_exe)
     print(f"      {n} files: all from this repo, no tests, bundle/ = prepare_export.py's copies")
 
@@ -380,23 +433,29 @@ def main() -> int:
     if stage.exists():
         shutil.rmtree(stage)
     stage.mkdir(parents=True)
-    shutil.copyfile(out_exe, stage / exe_name)
+    if target is MACOS:
+        run(["ditto", "-x", "-k", str(out_exe), str(stage)], "unpacking the app")
+    else:
+        shutil.copyfile(out_exe, stage / exe_name)
     if target is WINDOWS:
         (stage / "Run-Strict-Privacy-OTel.bat").write_bytes(STRICT_BAT.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii"))
     for src, dst in DOCS:
         shutil.copyfile(ROOT / src, stage / dst)
-    (stage / "THIRD_PARTY_NOTICES.txt").write_text(third_party_notices(exe_godot, exe_name), encoding="utf-8", newline="\n")
+    (stage / "THIRD_PARTY_NOTICES.txt").write_bytes(third_party_notices(exe_godot, exe_name).encode("utf-8"))
     archive = release / f"{pkg}{target['archive']}"
     if target is WINDOWS:
         write_zip(stage, archive, pkg)
-    else:
+    elif target is LINUX:
         write_tar_gz(stage, archive, pkg, exe_name)
-    archive_sha, exe_sha = sha256_file(archive), sha256_file(stage / exe_name)
-    (release / target["sums"]).write_text(f"{archive_sha}  {archive.name}\n{exe_sha}  {pkg}/{exe_name}\n",
-                                          encoding="utf-8", newline="\n")
+    else:
+        write_dmg(stage, archive)
+    sums = [f"{sha256_file(archive)}  {archive.name}"]
+    if target is not MACOS:   # the app is a folder
+        sums.append(f"{sha256_file(stage / exe_name)}  {pkg}/{exe_name}")
+    (release / target["sums"]).write_bytes(("\n".join(sums) + "\n").encode("utf-8"))
     print(f"\n  {archive}  {archive.stat().st_size / 2**20:.1f} MB")
-    print(f"  SHA256  {archive_sha}  {archive.name}")
-    print(f"  SHA256  {exe_sha}  {pkg}/{exe_name}")
+    for line in sums:
+        print(f"  SHA256  {line}")
     return 0
 
 
