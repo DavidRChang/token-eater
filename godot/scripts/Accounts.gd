@@ -153,7 +153,7 @@ static func antigravity_dirs(default_home := "", home := "", only_default := fal
 static func list(c: AppConfig, home := "", claude_default := "", codex_default := "", grok_default := "", antigravity_default := "") -> Array:
 	var store: Dictionary = c.account_letters if c != null else {}
 	var cdef := claude_default if claude_default != "" else TokenEngine.claude_dir()
-	if c != null and c.strict_privacy:   # Strict Privacy Mode: no folder scan; only the default Claude (fed by OpenTelemetry)
+	if c != null and not c.reads_agents():   # Strict Privacy Mode / Pet-Only Mode: no folder scan; only the default Claude (fed by OpenTelemetry / by clicks)
 		return [{"id": "claude|" + norm(cdef), "service": "claude", "dir": cdef, "letter": "A", "order": 0,
 			"main": true, "label": long_name("claude")}]
 	var xdef := codex_default if codex_default != "" else (c.codex_home() if c != null else "")
@@ -222,6 +222,8 @@ static func found(accounts: Array, service: String) -> bool:
 ##   名字：那家一隻就叫「Codex」，兩隻以上帶字母（「Codex A」「Codex B」）。
 ## 一隻都沒有（不該發生：選擇畫面、設定頁都留至少一隻）由 Main 退回預設的 Claude。c = null（測試）：找到的全部都有。
 static func hens(c: AppConfig, accounts: Array) -> Array:
+	if c != null and c.pet_only:   # Pet-Only Mode: no agent has a hen; the one pet lives in the main window
+		return []
 	if c != null and c.strict_privacy:   # Strict Privacy Mode: one hen, the default Claude; no other agent's folder is read
 		return accounts.filter(func(a): return a.service == "claude" and a.get("main", false)).map(func(a): return a.duplicate())
 	var out := []

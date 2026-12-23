@@ -33,6 +33,7 @@ const AGENTS := {
 	"codex": {"name": "Codex", "color": Color("#7A73F5")},
 	"grok": {"name": "Grok Build", "color": Color("#34343A")},
 	"antigravity": {"name": "Antigravity", "color": Color("#38BDF8")},
+	"pet": {"name": "我", "color": Color("#E0A21B")},   # Pet-Only Mode: fed by hand (TokenEngine.PET_BOOK)
 }
 const FOLDER := "Token Eater"   # 圖片資料夾底下的子資料夾
 ## 收藏頁標題列那顆按鈕的圖示（相機）：DashUI.icon 的 COLOR 佔位字照樣換
@@ -519,7 +520,7 @@ func _build_a(root: Control, data: Dictionary) -> void:
 		match rows[i]:
 			"fed":
 				_dot(root, Vector2(x + 14, mid), 10.0, col)
-				_text(root, Lang.t("餵食：%s") % agent.name, Rect2(x + 38, y, w - 38, h), 30, INK, font(500))
+				_text(root, Lang.t("餵食：%s") % Lang.t(agent.name), Rect2(x + 38, y, w - 38, h), 30, INK, font(500))
 			"lv":
 				_text(root, "Lv%d · %s" % [lv, weight_text(data)], Rect2(x + 4, y, w, h), 30, INK, font(500))
 			"name":
@@ -713,7 +714,7 @@ func _build_d(root: Control, data: Dictionary) -> void:
 	var y := art.end.y + 10.0
 	_text(card, Lang.t(String(data.get("name", HEN_NAME))), Rect2(inner, y, w - inner * 2.0, 50), 36, INK, font(700), HORIZONTAL_ALIGNMENT_CENTER)
 	y += 50.0
-	_text(card, Lang.t("餵食：%s") % agent.name, Rect2(inner, y, w - inner * 2.0, 34), 24, agent.color, font(500), HORIZONTAL_ALIGNMENT_CENTER)
+	_text(card, Lang.t("餵食：%s") % Lang.t(agent.name), Rect2(inner, y, w - inner * 2.0, 34), 24, agent.color, font(500), HORIZONTAL_ALIGNMENT_CENTER)
 	y += 34.0 + 12.0
 	var x := inner + 8.0
 	var rw := w - x * 2.0

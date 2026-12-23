@@ -447,9 +447,10 @@ func _ready() -> void:
 		print("[main] built-in engine  watch: %s  eat: %.1fs  burst: %.1fs" % [
 			TokenEngine.claude_projects_dir(), cfg.eat_base_sec, cfg.burst_drain_sec])
 		engine.strict_privacy = cfg.strict_privacy   # Strict Privacy Mode: tokens from local OTel only (docs/PRIVACY.md)
+		engine.pet_only = cfg.pet_only   # Pet-Only Mode: no AI agent folder is read, clicks feed the pet
 		engine.otel_port = cfg.otel_port
 		engine.start(AppConfig.data_dir(), cfg.reset, AppConfig.bundle_dir())
-		if not cfg.strict_privacy and DirAccess.dir_exists_absolute(TokenEngine.claude_dir()):
+		if cfg.reads_agents() and DirAccess.dir_exists_absolute(TokenEngine.claude_dir()):
 			Onboard.mark("claude")
 		if _steam != null and cfg.steam_grant != "":
 			_steam.dev_grant(cfg.steam_grant)
@@ -479,7 +480,7 @@ func _ready() -> void:
 		_feed.offers_changed.connect(_on_offers)
 		_feed.start(AppConfig.data_dir().path_join("reset_offers_cache.json"), AppConfig.bundle_dir().path_join("reset_offers.json"))
 		_refresh_ticket(true)
-	if cfg.session_usage or cfg.bedtime:
+	if (cfg.session_usage and not cfg.pet_only) or cfg.bedtime:
 		_begin_session_wait()
 	_apply_equipment()   # 上次裝備的皮膚／吃法／窩飾在第一個事件前就套好
 	_update_new_dot()
@@ -634,6 +635,7 @@ func _build_counter() -> void:
 	_combo.z_index = 5   # 特效層（z 4）之上：里程碑的星星在字後面
 	world.add_child(_combo)
 	_combo.setup(hen, cfg)
+	_combo.book = _book()
 	_combo.milestone.connect(func(_n: int, _tier: int, pitch: float) -> void: Sfx.play("combo_ding", pitch))   # 連吃里程碑「叮」（一個比一個高）
 	_feast_badge = FeastBadge.new()
 	_feast_badge.z_index = 5   # 同連吃：特效層（z 4）之上
@@ -721,7 +723,7 @@ func _build_bar() -> void:
 		box.custom_minimum_size = Vector2(BAR_BOX_W, UsageBar.STRIPE_H)
 		box.mouse_filter = Control.MOUSE_FILTER_STOP   # 點 weekly 細條也能釘住氣泡（David）
 		box.gui_input.connect(_on_count_box_input)
-		box.visible = cfg.weekly[key]
+		box.visible = _box_on(key)
 		box.set_text("%s: …" % WEEKLY_NAMES[key])
 		column.add_child(box)
 		_weekly[key] = {"box": box, "tip": null, "resets_at": 0.0, "shown": -2}
@@ -750,7 +752,7 @@ func _line_strip() -> int:
 func _box_on(key: String) -> bool:
 	if _alt != null:
 		return key == SessionUsage.WEEKLY_ALL and not _alt_weekly.is_empty() and cfg.weekly_enabled(String(_main_acct.get("service", "")))
-	return bool(cfg.weekly.get(key, false))
+	return bool(cfg.weekly.get(key, false)) and not cfg.pet_only
 
 
 ## 照 _box_on 把 weekly 小格、氣泡裡那排收起來或放出來，視窗底部那條跟著變高變矮（右下角不動）。
@@ -782,7 +784,7 @@ func _build_tip() -> void:
 	rows.add_child(_session_label)
 	for key in SessionUsage.WEEKLY_KEYS:   # session 重置那排的下面：勾了的 weekly 各一排重置倒數
 		var tip := _bar_label(16)
-		tip.visible = cfg.weekly[key]
+		tip.visible = _box_on(key)
 		rows.add_child(tip)
 		_weekly[key]["tip"] = tip
 	_tip.add_child(rows)
@@ -1054,6 +1056,11 @@ func _on_count(_n: int, total: int) -> void:
 func _show_count(remaining: int) -> void:
 	if _session_live or _alt != null:
 		return   # 實驗：底欄改顯示 session %，計數先藏起來（總數照記，關掉實驗就回來）。跟別家：_show_tokens 管
+	if cfg.pet_only:   # Pet-Only Mode: the bar fills with the coins eaten this round; a full round starts at 0 again (she deflates)
+		var coins := posmod(_count_total - remaining, maxi(cfg.deflate_counts, 1))
+		_usage_bar.custom_text = UsageBar.format_tokens_short(coins * cfg.tokens_per_count)
+		_usage_bar.set_pct(100.0 * coins / maxi(cfg.deflate_counts, 1))
+		return
 	_usage_bar.set_text(str(maxi(_count_total - remaining, 0)))
 
 
@@ -1103,7 +1110,7 @@ func _hush_floats() -> void:
 func _on_deflated() -> void:
 	if _session_live or _alt != null:
 		return   # session 重置的消風：計數是引擎的，不歸零。跟別家：總數照加，_show_count 自己取這一輪
-	_count_total = 0
+	_count_total = engine.current_count() if cfg.pet_only else 0   # Pet-Only Mode: coins clicked since the 100% belong to the new round
 	_show_count(0)
 
 
@@ -1510,7 +1517,7 @@ func _float_nap_z() -> void:
 ## 我們網站上的清單（玩家的方案、扣掉用掉的 cfg.reset_used）。本機紀錄每 TICKET_LOCAL_SEC 看一次 ~/.claude.json 改過沒。
 ## 不該有券時連「已標記用掉 · 復原」也收掉（2026-12-06 Boss 交接單 4.1：不用 Claude 的玩家什麼都不該看到）。
 func _refresh_ticket(force_local := false) -> void:
-	if cfg.fake_reset_days > 0.0 or cfg.strict_privacy:   # Strict Privacy Mode: ~/.claude.json is never read
+	if cfg.fake_reset_days > 0.0 or not cfg.reads_agents():   # Strict Privacy Mode / Pet-Only Mode: ~/.claude.json is never read
 		return
 	var now := Time.get_unix_time_from_system()
 	if _claude_here() and (force_local or now >= _ticket_local_next):
@@ -2175,7 +2182,7 @@ func _on_nap_input(event: InputEvent) -> void:
 
 ## 官方使用量的輪詢跟著需求開關：session 實驗（config）或 weekly 那兩格（設定頁）任一開著才跑，都沒有就收掉（不白打未公開端點）。
 func _sync_session() -> void:
-	var want := not cfg.strict_privacy and _alt == null and (cfg.session_usage or cfg.any_weekly())   # 主視窗那隻跟別家：Claude 的 % 沒人看，不打
+	var want := cfg.reads_agents() and _alt == null and (cfg.session_usage or cfg.any_weekly())   # 主視窗那隻跟別家：Claude 的 % 沒人看，不打
 	if want == (_session != null):
 		return
 	if not want:
@@ -2258,7 +2265,7 @@ static func _reset_text(title: String, sec: int) -> String:
 func _update_session_label() -> void:
 	if _session_label == null:
 		return
-	_session_label.visible = cfg.session_usage or _alt != null
+	_session_label.visible = (cfg.session_usage and not cfg.pet_only) or _alt != null
 	if _alt != null and not _session_live and _session_wait == null:
 		_session_label.text = CoopHen.token_detail(String(_main_acct.label), posmod(_count_total, maxi(cfg.deflate_counts, 1)), cfg)
 		return
@@ -3768,7 +3775,7 @@ func _sync_coops() -> void:
 	var badge_lbl := String(lead.get("label", "Claude"))
 	if cfg.demo_accounts and badge_svc == "claude" and same <= 1 and _alt == null:
 		badge_lbl = "Claude A"
-	_usage_bar.set_agent_badge(badge_svc, badge_lbl)
+	_usage_bar.set_agent_badge("" if cfg.pet_only else badge_svc, badge_lbl)
 	if changed:
 		_place_coops()
 	_apply_brand_colors()
@@ -3819,7 +3826,7 @@ func _switch_feed(acct: Dictionary) -> void:
 		_alt = _new_usage(acct)
 	elif source != null and source.has_method("parallel_sessions"):
 		_feast_sessions(int(source.parallel_sessions()))   # 接回預設的 Claude：它現在開著幾個 session
-	_combo.book = "claude" if _alt == null else String(acct.id)   # 分享胖胖卡的「今天最好的連吃」記在這家那本（同 DailyBurn.add）
+	_combo.book = _book()   # 分享胖胖卡的「今天最好的連吃」記在這家那本（同 DailyBurn.add）
 	_combo.extra_hold_sec = 2.5 if _alt != null and String(acct.get("service", "")) == "antigravity" else 0.0
 	_sync_session()
 	_refresh_ticket(true)
@@ -3992,10 +3999,17 @@ func _hen_rows() -> Array:
 	var hens := Accounts.hens(cfg, _accounts)
 	for s in Accounts.services():
 		rows.append({"id": "agent:" + s, "label": Accounts.long_name(s), "on": hens.any(func(h): return h.service == s),
-			"note": "" if Accounts.found(_accounts, s) else "這台電腦還沒找到", "count": Accounts.count(cfg, s), "tip": String(Accounts.TIPS.get(s, ""))})
+			"note": _hen_note(s), "count": Accounts.count(cfg, s), "tip": String(Accounts.TIPS.get(s, ""))})
 	for s in Accounts.SOON:
 		rows.append({"id": "agent:" + s, "label": String(Accounts.SOON[s]), "on": false, "soon": true})
 	return rows
+
+
+## What a hover on that agent's tick box says. Pet-Only Mode never looked for the agents, so it cannot say "not found".
+func _hen_note(service: String) -> String:
+	if cfg.pet_only:
+		return "勾一個 AI agent 就離開純寵物模式"
+	return "" if Accounts.found(_accounts, service) else "這台電腦還沒找到"
 
 
 ## 設定頁那幾排照現在的帳號、開關重做（真的在玩才有：測試、錄影的 Main 不動設定頁）。
@@ -4021,6 +4035,11 @@ func _on_hen_toggled(id: String, on: bool) -> void:
 	var s := id.trim_prefix("agent:")
 	if not s in Accounts.SERVICES:
 		return
+	if cfg.pet_only:   # ticking an agent in Settings = back to AI agents
+		cfg.agents[s] = true
+		_set_pet_only(false)
+		cfg.save_window()
+		return
 	var was = cfg.agents.get(s)
 	cfg.agents[s] = on
 	if Accounts.hens(cfg, _accounts).is_empty():
@@ -4034,6 +4053,38 @@ func _on_hen_toggled(id: String, on: bool) -> void:
 	cfg.save_window()
 	_sync_coops()
 	_update_hen_rows()
+
+
+## Pet-Only Mode on (AgentPicker) / off (an agent ticked in Settings), effective at once. The one pet stays in the main
+## window under the default account, so her outfit, eggs and friendship carry over both ways. The caller saves cfg.
+func _set_pet_only(on: bool) -> void:
+	if on == cfg.pet_only:
+		return
+	cfg.pet_only = on
+	_reset_feed()   # before the engine reopens: it reports at once whether Claude is busy
+	engine.set_pet_only(on)
+	if _auto != null:
+		_auto.claude = engine.claude
+	_accounts = Accounts.list(cfg)
+	_sync_coops()   # also redraws the agent badge; an agent other than Claude takes the main window over here (_switch_feed)
+	_sync_session()   # after that, as in _ready: when she follows another agent, Claude's % is not asked for
+	if _alt == null:
+		_combo.book = _book()
+		if on:
+			_end_session_wait()   # no "install Claude Code" hint: she is awake and hungry
+		_on_snapshot(engine.fatness_level(engine.state.cycle_tokens)[0], engine.progress(), engine.state.egg_pending, engine.current_count())
+		if not on and cfg.session_usage:
+			_begin_session_wait()   # after the snapshot: under the blanket she would not take her size from the engine
+	_apply_weekly_boxes()
+	_refresh_ticket(true)
+	_update_hen_rows()
+
+
+## The DailyBurn book of the main window's pet: the default Claude, Pet-Only Mode's own, or the other agent's account.
+func _book() -> String:
+	if _alt != null:
+		return String(_main_acct.get("id", "codex"))
+	return TokenEngine.PET_BOOK if cfg.pet_only else "claude"
 
 
 ## 設定頁那家旁邊的 1／2／3（2026-12-05 David）：那家要幾隻雞。多的照字母拿下一個帳號，沒有就先給一隻蓋被子等的（Accounts.hens）。
@@ -4073,7 +4124,7 @@ func _open_starter() -> bool:
 		return false
 	var agents := _starter_agents()
 	_starter = StarterPicker.new()
-	_starter.setup(pets, cfg.hen_dir, cfg.accessory_dir, agents)
+	_starter.setup(pets, cfg.hen_dir, cfg.accessory_dir, agents, cfg.pet_only)
 	_starter.picked.connect(_on_starter_picked)
 	add_child(_starter)
 	_starter.open_on(_pick_screen, _ui)
@@ -4135,7 +4186,7 @@ func _open_picker(screen: int) -> void:
 	for s in Accounts.services():
 		found[s] = Accounts.found(_accounts, s)
 	_picker = AgentPicker.new()
-	_picker.setup(Accounts.services(), found, hen.rig_dir(), cfg.agents)
+	_picker.setup(Accounts.services(), found, hen.rig_dir(), cfg.agents, not cfg.strict_privacy)   # Strict Privacy Mode did not look for the agents
 	_picker.picked.connect(_on_agents_picked)
 	add_child(_picker)
 	_picker.open_on(screen, _ui)
@@ -4146,7 +4197,9 @@ func _open_picker(screen: int) -> void:
 ## 選好了：存進 window.json，放雞出來、主視窗搬到右下角。
 func _on_agents_picked(choice: Dictionary) -> void:
 	for s in choice:
-		cfg.agents[s] = bool(choice[s])
+		if s != AgentPicker.PET_ONLY:
+			cfg.agents[s] = bool(choice[s])
+	_set_pet_only(bool(choice.get(AgentPicker.PET_ONLY, false)))
 	cfg.agents_picked = true
 	cfg.save_window()
 	print("[agents] 選了：%s" % ", ".join(choice.keys().filter(func(s): return choice[s])))
@@ -4190,8 +4243,8 @@ func _on_claude_state(s: String, at := -1.0) -> void:
 ## 讀 Claude 的狀態檔（tail 模式沒有引擎，所以這裡自己讀；只開「數字.json」，不碰 .key）：status = waiting、最近變的那個 session，
 ## 它的 pid 交給小幫手往上找終端機／VS Code 的視窗，標題有那個 session 資料夾名的優先（VS Code 開好幾個視窗時）。
 func _jump_to_waiting() -> void:
-	if cfg != null and cfg.strict_privacy:
-		return   # Strict Privacy Mode: ~/.claude/sessions is never read (no "?" jump)
+	if cfg != null and not cfg.reads_agents():
+		return   # Strict Privacy Mode / Pet-Only Mode: ~/.claude/sessions is never read (no "?" jump)
 	if _jump_status == null:
 		_jump_status = ClaudeStatus.new(TokenEngine.claude_dir())
 	_jump_status.poll(int(Time.get_unix_time_from_system() * 1000.0))
@@ -4641,8 +4694,8 @@ func _share_data() -> Dictionary:
 		ratio = _session_pct / 100.0
 	elif _alt == null and source == engine and engine.state != null:
 		ratio = engine.progress()
-	var agent := "claude" if _alt == null else String(_main_acct.get("service", "codex"))   # 主視窗那隻跟別家：卡上寫那家、數字是那家那本
-	var book := "claude" if _alt == null else String(_main_acct.get("id", "codex"))
+	var agent := _book() if _alt == null else String(_main_acct.get("service", "codex"))   # 主視窗那隻跟別家：卡上寫那家、數字是那家那本
+	var book := _book()
 	var outfit: Dictionary = source.inventory.outfit_of(_main_key())
 	var data := ShareCard.make_data(agent, _look_of(outfit), hen, nest_front, ratio, cfg.fatness_ratios, DailyBurn.today(book),
 		DailyBurn.best_combo(book), cfg.tokens_per_count, ShareCard.pet_name(source.prizes, String(outfit.get("character", ""))))   # the card names the pet that is on it
@@ -4738,6 +4791,8 @@ func _on_press(win_point: Vector2) -> void:
 func _on_release() -> void:
 	if _press_ask and not _dragging:
 		_jump_to_waiting()
+	elif _press_pet and not _dragging and cfg.pet_only:
+		engine.feed_coin()   # Pet-Only Mode: every click tosses her a coin (petting her = rubbing her head, _rub_at)
 	elif _press_pet and not _dragging:
 		hen.click()   # one click = pet (heart); a second one within Hen.DOUBLE_CLICK_SEC = party dance
 	_press_pet = false

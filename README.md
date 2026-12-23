@@ -61,6 +61,16 @@ Want to support development and collect more hand-crafted pets?
 - **Read-only on `~/.claude`:** Token Eater Open never modifies `~/.claude/settings.json` or any other Claude Code file.
   There is no auto-continue in this edition.
 
+### 🐣 Pet-Only Mode (no AI agent needed)
+
+If the first launch finds no AI agent on your computer, the picker offers **"I haven't installed an AI agent yet, I just
+want a cute pet"**, already ticked. In this mode no agent folder is read and nothing asks you to install one:
+
+- **Click the pet** to toss it a coin: +10,000 tokens each, with combos, Lv1 to Lv4, and a deflate at 100% (1,000 coins).
+- **Rub its head** with the mouse (no button held) for a blush, hearts and friendship points.
+
+Installed an agent later? Tick it under **Settings → Number of agents**. Your pet, its outfit, eggs and friendship stay.
+
 ### 🔒 Strict Privacy Mode (zero file access — Claude Code local OpenTelemetry)
 
 In the default mode Token Eater reads Claude Code's local transcripts for token counts (see [docs/PRIVACY.md](docs/PRIVACY.md)).

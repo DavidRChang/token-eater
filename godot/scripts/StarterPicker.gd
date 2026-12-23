@@ -37,6 +37,7 @@ var _go: Button
 var _title: Label
 var _agents: Array = FALLBACK_AGENTS   # the agents to pick a pet for, in order
 var _step := 0                 # which agent is on screen
+var _pet_only := false         # Pet-Only Mode: the title names no agent
 var _picks := {}               # agent -> pet id (every agent is in here from the start, as the Hen)
 
 
@@ -68,8 +69,9 @@ static func columns(n: int) -> int:
 
 
 ## pets: eligible(); hen_dir: the Hen's rig folder (AppConfig.hen_dir; its Lv1 portrait is the first card);
-## agents: the AI agents that get a pet, in order (Accounts.SERVICES ids; none = just Claude).
-func setup(pets: Array, hen_dir: String, acc_dir := PrizeTable.ACCESSORY_DIR, agents: Array = []) -> void:
+## agents: the AI agents that get a pet, in order (Accounts.SERVICES ids; none = just Claude); pet_only: Pet-Only Mode.
+func setup(pets: Array, hen_dir: String, acc_dir := PrizeTable.ACCESSORY_DIR, agents: Array = [], pet_only := false) -> void:
+	_pet_only = pet_only
 	_agents = FALLBACK_AGENTS.duplicate() if agents.is_empty() else agents.duplicate()
 	for a in _agents:
 		_picks[String(a)] = HEN
@@ -127,7 +129,7 @@ func setup(pets: Array, hen_dir: String, acc_dir := PrizeTable.ACCESSORY_DIR, ag
 ## This agent's turn: the title names it, the Hen is selected again, the button says how many agents are left.
 func _show_step() -> void:
 	_sel = HEN
-	_title.text = Lang.t("挑一隻吃 %s token 的夥伴") % Accounts.long_name(agent())
+	_title.text = Lang.t("挑一隻夥伴") if _pet_only else Lang.t("挑一隻吃 %s token 的夥伴") % Accounts.long_name(agent())
 	_title.resized.emit()   # DashUI.shrink_to_fit only re-fits on a resize: a longer agent name needs smaller letters
 	_go.text = Lang.t("就選這隻") if _step >= _agents.size() - 1 else Lang.t("下一步（%d/%d）") % [_step + 1, _agents.size()]
 	for id in _cards:
