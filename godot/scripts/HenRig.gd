@@ -9,6 +9,7 @@ extends Node2D
 ## sleep = 換閉眼的頭（Lv3 那顆本來就閉眼）、lay = 身體壓扁再彈起（pop 那刻回呼生蛋）。
 ## Hen 的 self_modulate（皮膚染色、金光、消風閃白）不會傳給子節點，_process 每幀跟上。
 
+const PetShape := preload("res://scripts/PetShape.gd")
 const SLEEP_HEAD_LEVEL := 3   # 閉眼的頭
 const MOUTH_DEPTH := 5.0      # 硬幣終點在喙尖往內幾格：夠深，露在嘴洞外的部分才會被臉擋住
 const TIP_DEPTH := 1.0        # 合成的材料飛進來的點在喙尖往內幾格（材料畫在最上層，飛到嘴裡那點會像飛過喙、落在嘴角）
@@ -1154,6 +1155,18 @@ func content_box(lv: int) -> Rect2:
 			if c is Sprite2D:
 				r = r.merge((inv * c.get_global_transform()) * c.get_rect())
 	return r
+
+
+## What of her takes the mouse (window coordinates): body, head and what she wears, as drawn right now. Not the beams of
+## the laser eyes (the "flash" parts), nor the temples of glasses behind her head: only what lies over the head is drawn.
+func hit_areas() -> Array[PackedVector2Array]:
+	var out := PetShape.of(_body)
+	out.append_array(PetShape.of(_head))
+	for slot in _acc_parts:
+		for pivot in _acc_parts[slot]["base"]:
+			if is_instance_valid(pivot) and pivot.get_parent() != _face_behind:
+				out.append_array(PetShape.of(pivot.get_child(0)))
+	return out
 
 
 func _tex(p: Array) -> Vector2:

@@ -19,6 +19,7 @@ extends Node2D
 
 const CRAFT_WAIT_SEC := 30.0   # Steam 合成最多等多久（沒回就當沒成、解開收藏頁、重新同步）
 const EGG_SCENE := preload("res://scenes/Egg.tscn")
+const PetShape := preload("res://scripts/PetShape.gd")
 const WinPassthrough := preload("res://scripts/WinPassthrough.gd")
 const BASE_WINDOW := Vector2i(400, 475)   # zoom 1.0 的視窗（project.godot viewport 尺寸）；2026-12-07 高 484→475（nest.png 底部透明 8 px，草堆實底在 474.5，讓底欄緊貼窩底）；2026-12-06 高 500→484；2026-09-18 高 440→500、窩下移 60：Lv4 坐在 3.0 倍蛋尖上時頭頂只剩 17 px，破殼小跳（+30）會出框；2026-09-15 由 800 減半：雞常駐窩裡，只剩一個窩寬＋硬幣跑道。2026-09-16 窩靠右（x=284：窩寬 192、Lv4 最胖的雞 230 寬剛好不出框）、跑道在左：硬幣從螢幕中央飛進角落的雞
 const BOTTOM_MARGIN := 24          # 「回到右下角」時視窗離螢幕右邊、下緣幾 px；大小的上限也替它留著（_zoom_cap）
@@ -1278,7 +1279,7 @@ func _end_session_wait() -> void:
 		hen.create_tween().tween_property(hen, "modulate:a", 1.0, BED_WAKE_SEC)
 
 
-## 被子矩形（World 座標）：給穿透與拖曳判斷，等同雞的命中區。
+## 被子矩形（World 座標）：擺東西用；滑鼠看 _hold_areas（照被子的外形）。
 func _bed_rect() -> Rect2:
 	return _bed.get_transform() * _bed.get_rect() if _bed else Rect2()
 
@@ -4333,16 +4334,14 @@ func _nest_rect() -> Rect2:
 
 
 ## 會接滑鼠的每一塊（視窗座標）：雞、窩、蛋、獎品卡、底欄、券、睡著的提示（手上有券時）。Dashboard 是另一個視窗，不在這裡管。
-func _hit_areas() -> Array[Rect2]:
-	var out := _ticket_areas(self)
-	out.append(_bar_rect())
+func _hit_areas() -> Array[PackedVector2Array]:
+	var boxes := _ticket_areas(self)
+	boxes.append(_bar_rect())
 	if _nap_panel != null and _ticket_mine():
-		out.append(_nap_panel.get_rect())
+		boxes.append(_nap_panel.get_rect())
 	if _session_wait != null and _wait_tip.text != "":
-		out.append(_session_wait.get_rect())
-	var on_world: Array[Rect2] = [hen.think_rect(), hen.hungry_rect(), _bed_rect(), _nest_rect()]
-	if hen.visible:
-		on_world.append(hen.hit_rect())
+		boxes.append(_session_wait.get_rect())
+	var on_world: Array[Rect2] = [hen.think_rect(), hen.hungry_rect()]
 	if _egg != null and not _egg.hatching:
 		on_world.append(_egg.hit_rect())
 	if _card_alive() and _card.visible:
@@ -4350,13 +4349,24 @@ func _hit_areas() -> Array[Rect2]:
 	if _fusion_egg != null and _fusion_egg.can_open():
 		on_world.append(_fusion_egg.hit_rect())
 	for r in on_world:
-		out.append(world.global_transform * r)
+		boxes.append(world.global_transform * r)
+	var out := _hold_areas()
+	out.append_array(hen.hit_areas())
+	for r in boxes:
+		out.append(PetShape.box(r))
+	return out
+
+
+## The nest and the blanket she sleeps under (window coordinates): not her, but they can be dragged too.
+func _hold_areas() -> Array[PackedVector2Array]:
+	var out := PetShape.of(nest)
+	out.append_array(PetShape.of(_bed))
 	return out
 
 
 ## 這個視窗座標點有沒有落在會接滑鼠的東西上。
 func _hit_at(win_point: Vector2) -> bool:
-	return _hit_areas().any(func(r: Rect2) -> bool: return r.has_point(win_point))
+	return PetShape.hit(_hit_areas(), win_point)
 
 
 ## 游標在主視窗的哪裡（介面座標）。
@@ -4798,15 +4808,16 @@ func _on_press(win_point: Vector2) -> void:
 	if _ticket_at(p):
 		_toggle_ticket_tip()
 		return
-	var on_hen := hen.visible and hen.hit_rect().has_point(p)
+	var on_hen := PetShape.hit(hen.hit_areas(), win_point)
 	var on_bubble := hen.think_rect().has_point(p)
 	_press_ask = _alt == null and (on_hen or on_bubble) and hen.think_mode() == "ask"   # 放開時（沒拖）跳到在等你的 Claude 視窗（跟別家時不跳）
 	_press_pet = on_hen
 	if on_hen:
+		hen.touch(win_point)
 		# 雷射眼之類有 flash_image 的配件閃一下（2026-10-07 David：咬一口或點雞才射）；有閃就「咻」，沒有就咯一聲
 		# 2026-11-11 David：點雞時光束要亮到雷射音效播完（Sfx.length；沒有音效檔就用配件自己的 flash_sec）
 		Sfx.play("laser" if hen.flash_accessories(Sfx.length("laser")) else "cluck")
-	if on_hen or on_bubble or _bed_rect().has_point(p) or _nest_rect().has_point(p):
+	if on_hen or on_bubble or PetShape.hit(_hold_areas(), win_point):
 		# 先不動視窗：移動超過 DRAG_MIN_PX 才開始拖
 		_press_armed = true
 		_dragging = false

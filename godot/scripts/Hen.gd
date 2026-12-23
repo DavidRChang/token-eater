@@ -26,6 +26,9 @@ signal state_changed(state: String)
 signal petted                      # the player petted her and she took it (PetQuips: a personality line)
 signal heart_up(hearts: int)       # her friendship reached a new whole heart, and the heart burst just played (PetBond)
 
+const PetShape := preload("res://scripts/PetShape.gd")
+const TOUCH_SEC := 2.0        # touch()
+const TOUCH_PX := 12.0
 const CELL := 256           # 貼圖每格邊長。style-test：平滑風格 256（像素版 64；其餘 sheet 用 tools/upscale4.py 放大 4 倍）
 const UNIT := 64.0           # 格內座標的單位：以下量出來的座標一律照 64 px 格寫，由 K 換算
 const K := CELL / UNIT
@@ -124,6 +127,8 @@ var _tint_before := Color.WHITE  # 換皮膚前的顏色：變身時一直用它
 var _pending_feast := {}         # 按了「合成」、等著演的吞下去再生出來（request_feast 的參數）
 var _feast := {}                 # 正在演的那場：{p, rarity, color, ready, release, gulps, swell, lift, magic, released}
 var _breath: Tween
+var _touch_at := Vector2.ZERO    # touch(): the last click on her (window coordinates)
+var _touch_ms := -100000
 var _lift: Tween
 var _chomp: Tween
 var _toss: Tween
@@ -532,10 +537,31 @@ func _has_shape() -> bool:
 	return _use_rig or _shape_anim() != ""
 
 
-## 供 Main 算滑鼠命中區（World 座標，已含肥度 scale）。
+## 整格的框（World 座標，已含肥度 scale）：擺東西、特效用；滑鼠看 hit_areas（照她的外形）。
 func hit_rect() -> Rect2:
 	var s := scale * (_rig.size_now() if _use_rig else 1.0)   # 角色包這一級整隻放大（anchors.json "scale"，白兔）：格子繞腳底中心一起放大
 	return Rect2(position + offset * s, Vector2(CELL, CELL) * s).abs()   # 變身轉圈時 scale.x 會是負的
+
+
+## What of her takes the mouse (window coordinates): her shape; a pet drawn from a sprite sheet: the whole cell.
+func hit_areas() -> Array[PackedVector2Array]:
+	if not visible:
+		return []
+	var out: Array[PackedVector2Array] = []
+	if _use_rig:
+		out = _rig.hit_areas()
+	else:
+		out.append((get_parent() as Node2D).global_transform * PetShape.box(hit_rect()))
+	if Time.get_ticks_msec() - _touch_ms < TOUCH_SEC * 1000.0:
+		out.append(PetShape.box(Rect2(_touch_at, Vector2.ZERO).grow(TOUCH_PX)))
+	return out
+
+
+## She was clicked here (window coordinates). She may move her head away under a mouse that goes on clicking (a combo, a
+## double click): for TOUCH_SEC the spot still counts as her, or the next click would go to the app below.
+func touch(win_point: Vector2) -> void:
+	_touch_at = win_point
+	_touch_ms = Time.get_ticks_msec()
 
 
 ## 頭頂位置（World 座標），給計數器與「+1」浮字定位。

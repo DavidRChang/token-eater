@@ -37,6 +37,7 @@ signal extra_pressed    # 按在 extra_hit 上（Main 借這個視窗畫的 Clau
 signal restack_needed(user_action: bool)   # 疊順序要照左右重排（Main._restack_coops）。user_action = 剛搬進來、拖完（別的平台拉視窗會搶焦點，只在這時候拉）
 signal ate(n: int)      # 這隻的 agent 用掉 n 個 token（usage.tokens 原樣轉出去）
 
+const PetShape := preload("res://scripts/PetShape.gd")
 const WinPassthrough := preload("res://scripts/WinPassthrough.gd")
 const DailyBurn := preload("res://scripts/DailyBurn.gd")   # 今天吃掉多少 token（分享胖胖卡，2026-12-04）
 # 以下幾何同 Main（Main 沒有 class_name，抄過來）
@@ -1378,21 +1379,30 @@ func _wait_hint_at(win_point: Vector2) -> bool:
 
 
 ## 會接滑鼠的只有雞、被子、窩、底欄（血條＋細條）、開著的氣泡、有 ⓘ 說明的待機提示；其餘（硬幣跑道、視窗疊到隔壁那隻的部分）都穿透。
-func _hit_areas() -> Array[Rect2]:
-	var out: Array[Rect2] = [_bar.get_rect()]
+func _hit_areas() -> Array[PackedVector2Array]:
+	var boxes: Array[Rect2] = [_bar.get_rect(), world.global_transform * hen.hungry_rect()]
 	if _tip.visible:
-		out.append(_tip.get_rect())
+		boxes.append(_tip.get_rect())
 	if _wait != null and _wait_tip != null and _wait_tip.text != "":
-		out.append(_wait.get_rect())
+		boxes.append(_wait.get_rect())
 	if extra_areas.is_valid():
-		out.append_array(extra_areas.call())
-	for r: Rect2 in [hen.hit_rect() if hen.visible else Rect2(), hen.hungry_rect(), _bed_rect(), _nest_rect()]:
-		out.append(world.global_transform * r)
+		boxes.append_array(extra_areas.call())
+	var out := _hold_areas()
+	out.append_array(hen.hit_areas())
+	for r in boxes:
+		out.append(PetShape.box(r))
+	return out
+
+
+## The nest and the blanket she sleeps under (window coordinates): not her, but they can be dragged too.
+func _hold_areas() -> Array[PackedVector2Array]:
+	var out := PetShape.of(nest)
+	out.append_array(PetShape.of(_bed))
 	return out
 
 
 func _hit_at(win_point: Vector2) -> bool:
-	return _hit_areas().any(func(r: Rect2) -> bool: return r.has_point(win_point))
+	return PetShape.hit(_hit_areas(), win_point)
 
 
 ## 游標在這個視窗的哪裡（介面座標）。
@@ -1471,12 +1481,13 @@ func _on_press(win_point: Vector2) -> void:
 	if extra_hit.is_valid() and extra_hit.call(p):
 		extra_pressed.emit()
 		return
-	var on_hen := hen.visible and hen.hit_rect().has_point(p)
+	var on_hen := PetShape.hit(hen.hit_areas(), win_point)
 	_press_ask = bool(account.get("main", false)) and (on_hen or hen.think_rect().has_point(p)) and hen.think_mode() == "ask"
 	_press_pet = on_hen
 	if on_hen:
+		hen.touch(win_point)
 		Sfx.play("cluck")
-	if on_hen or _bed_rect().has_point(p) or _nest_rect().has_point(p):
+	if on_hen or PetShape.hit(_hold_areas(), win_point):
 		_press_armed = true
 		_dragging = false
 		_press_screen = DisplayServer.mouse_get_position()

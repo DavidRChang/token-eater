@@ -19,6 +19,7 @@ static var _shared_main_hwnd := 0     # 小幫手開的時候給的 -Hwnd（主�
 
 const NOWHERE := Vector2i(-100000, -100000)
 const STILL_SEC := 3.0                # XWayland: a mouse that has not moved for this long counts as gone (mouse_position)
+const SLACK_PX := 1.0                 # X11: smaller moves of the areas are not sent
 static var _x11 := DisplayServer.get_name() == "X11"
 static var _xwayland := _x11 and OS.get_environment("WAYLAND_DISPLAY") != ""
 static var _mouse_at := NOWHERE
@@ -29,7 +30,7 @@ var _started := false   # 這一份接上共用小幫手了（stop 只扣一次�
 var _on := false   # 最後一次送出的狀態，reapply 用
 var _win := DisplayServer.MAIN_WINDOW_ID   # 管哪個視窗（第二隻雞 CodexCoop 是另一個原生視窗，2026-11-23）
 var _window: Window
-var _areas: Array[Rect2i] = [Rect2i()]   # X11: the areas the X server has now (empty ones are never sent: this = nothing sent yet)
+var _areas: Array[PackedVector2Array] = [PackedVector2Array()]   # X11: the areas the X server has now (this = nothing sent yet)
 
 
 func start(repo_root: String, window: Window) -> void:
@@ -156,48 +157,54 @@ static func mouse_position() -> Vector2i:
 	return at if now - _mouse_moved < STILL_SEC * 1000.0 else NOWHERE
 
 
-## Every frame: these areas of the window (interface coordinates) take the mouse, the rest lets it through.
-func set_areas(rects: Array[Rect2]) -> void:
-	var k := _window.content_scale_factor
-	var all := Rect2i(Vector2i.ZERO, _window.size)
-	var px: Array[Rect2i] = []
-	for r in rects:
-		var a := Vector2i((r.position * k).floor())
-		var box := Rect2i(a, Vector2i((r.end * k).ceil()) - a).intersection(all)
-		if r.has_area() and box.has_area():
-			px.append(box)
-	if px == _areas:
+## Every frame: these areas of the window (outlines, interface coordinates) take the mouse, the rest lets it through.
+func set_areas(areas: Array[PackedVector2Array]) -> void:
+	var to_px := Transform2D.IDENTITY.scaled(Vector2.ONE * _window.content_scale_factor)
+	var px: Array[PackedVector2Array] = []
+	for a in areas:
+		px.append(to_px * a)
+	if _close_to(px, _areas):
 		return
 	_areas = px
 	_window.mouse_passthrough = px.is_empty()   # an empty polygon would mean: the whole window takes the mouse
 	_window.mouse_passthrough_polygon = polygon_of(px)
 
 
+## The same areas and no corner further than SLACK_PX away: while she breathes, the X server need not hear about every frame.
+static func _close_to(a: Array[PackedVector2Array], b: Array[PackedVector2Array]) -> bool:
+	if a.size() != b.size():
+		return false
+	for i in a.size():
+		if a[i].size() != b[i].size():
+			return false
+		for j in a[i].size():
+			if a[i][j].distance_squared_to(b[i][j]) > SLACK_PX * SLACK_PX:
+				return false
+	return true
+
+
 ## One closed line around all the areas. What it goes around twice is outside again (even-odd rule), so areas that overlap
-## (the pet sits in her nest) are first cut into rows that do not. The way from one piece to the next runs along x = 0,
-## there and back.
-static func polygon_of(areas: Array[Rect2i]) -> PackedVector2Array:
-	var cuts := {}
-	for r in areas:
-		cuts[r.position.y] = true
-		cuts[r.end.y] = true
-	var ys := cuts.keys()
-	ys.sort()
-	var out := PackedVector2Array()
-	for i in ys.size() - 1:
-		var top: int = ys[i]
-		var bottom: int = ys[i + 1]
-		var row := areas.filter(func(r: Rect2i) -> bool: return r.position.y <= top and r.end.y >= bottom)
-		row.sort_custom(func(a: Rect2i, b: Rect2i) -> bool: return a.position.x < b.position.x)
-		var spans: Array[Vector2i] = []   # left, right
-		for r: Rect2i in row:
-			if not spans.is_empty() and r.position.x <= spans[-1].y:
-				spans[-1].y = maxi(spans[-1].y, r.end.x)
+## (the pet sits in her nest) become one first. From the corner of the window to every piece and back the same way.
+static func polygon_of(areas: Array[PackedVector2Array]) -> PackedVector2Array:
+	var pieces: Array[PackedVector2Array] = []
+	for a in areas:
+		var whole := a
+		var i := 0
+		while i < pieces.size():
+			var both := Geometry2D.merge_polygons(whole, pieces[i]).filter(
+				func(line: PackedVector2Array) -> bool: return not Geometry2D.is_polygon_clockwise(line))   # clockwise = a hole
+			if both.size() == 1:
+				whole = both[0]
+				pieces.remove_at(i)
+				i = 0   # it is larger now: it may reach one that was apart before
 			else:
-				spans.append(Vector2i(r.position.x, r.end.x))
-		for s in spans:
-			out.append_array([Vector2(0, top), Vector2(s.x, top), Vector2(s.y, top), Vector2(s.y, bottom), Vector2(s.x, bottom),
-				Vector2(s.x, top), Vector2(0, top)])
+				i += 1
+		pieces.append(whole)
+	var out := PackedVector2Array()
+	for p in pieces:
+		out.append(Vector2.ZERO)
+		out.append_array(p)
+		out.append(p[0])
 	return out
 
 
