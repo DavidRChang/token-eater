@@ -25,7 +25,14 @@ static func of(s: Sprite2D) -> Array[PackedVector2Array]:
 	var to_window := s.get_global_transform() * Transform2D(0.0, r.position)
 	if s.flip_h:
 		to_window *= Transform2D(Vector2(-1, 0), Vector2(0, 1), Vector2(r.size.x, 0))
-	for line in _trace(s.texture, s.region_rect if s.region_enabled else Rect2(Vector2.ZERO, r.size)):
+	if s.flip_v:
+		to_window *= Transform2D(Vector2(1, 0), Vector2(0, -1), Vector2(0, r.size.y))
+	var region := s.region_rect if s.region_enabled else Rect2(Vector2.ZERO, r.size)
+	if not s.region_enabled and (s.hframes > 1 or s.vframes > 1):
+		var col := s.frame % maxi(s.hframes, 1)
+		var row := s.frame / maxi(s.hframes, 1)
+		region = Rect2(Vector2(col * r.size.x, row * r.size.y), r.size)
+	for line in _trace(s.texture, region):
 		out.append(to_window * line)
 	return out
 

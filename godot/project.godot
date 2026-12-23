@@ -26,6 +26,7 @@ config/icon="res://assets/icon.png"
 
 [display]
 
+display_server/driver.linuxbsd="x11"
 window/size/viewport_width=400
 window/size/viewport_height=475
 window/size/borderless=true

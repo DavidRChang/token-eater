@@ -213,7 +213,10 @@ def pck_files(exe: Path) -> list:
     in the app in Godot's macOS zip."""
     if exe.suffix == ".zip":
         with zipfile.ZipFile(exe) as zf:
-            data = zf.read(MACOS_APP + "/Contents/Resources/Token Eater.pck")
+            pcks = [n for n in zf.namelist() if n.endswith(".pck") and "/Contents/Resources/" in n]
+            if not pcks:
+                raise ReleaseError(f"{exe.name}: no .pck found under *.app/Contents/Resources/")
+            data = zf.read(pcks[0])
         base = 0
     else:
         data = exe.read_bytes()
@@ -362,8 +365,18 @@ def sign_macos(path: Path, *options: str) -> bool:
 
 
 def write_dmg(stage: Path, dmg: Path) -> None:
-    app = stage / MACOS_APP
-    sign_macos(app, "--options", "runtime")   # the hardened runtime, which notarization asks for
+    apps = sorted(p for p in stage.iterdir() if p.is_dir() and p.suffix == ".app")
+    if not apps:
+        raise ReleaseError(f"no .app bundle found in {stage}")
+    app = apps[0]
+    with tempfile.TemporaryDirectory(prefix="te_ent_") as tmp:
+        ent_opts: list = []
+        r = subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", str(app)], capture_output=True)
+        if r.returncode == 0 and b"<plist" in r.stdout:
+            ent = Path(tmp) / "entitlements.plist"
+            ent.write_bytes(r.stdout[r.stdout.index(b"<plist"):])
+            ent_opts = ["--entitlements", str(ent)]
+        sign_macos(app, "--options", "runtime", *ent_opts)   # preserve Godot entitlements + hardened runtime for notarization
     run(["codesign", "--verify", "--strict", "--deep", str(app)], "signature check")
     (stage / "Applications").symlink_to("/Applications")   # drag the app onto it to install
     for tries_left in (4, 3, 2, 1, 0):   # "Resource busy" comes and goes on GitHub's Macs (actions/runner-images#7522)

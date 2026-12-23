@@ -1165,7 +1165,9 @@ func hit_areas() -> Array[PackedVector2Array]:
 	for slot in _acc_parts:
 		for pivot in _acc_parts[slot]["base"]:
 			if is_instance_valid(pivot) and pivot.get_parent() != _face_behind:
-				out.append_array(PetShape.of(pivot.get_child(0)))
+				for c in pivot.get_children():
+					if c is Sprite2D:
+						out.append_array(PetShape.of(c))
 	return out
 
 

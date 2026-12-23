@@ -19,6 +19,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   dmg:
     runs-on: macos-latest
@@ -27,16 +31,19 @@ jobs:
       GODOT_RELEASE: 4.7.2-stable
       SIGN: ${{ secrets.MACOS_CERTIFICATE != '' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v4
 
       - name: Install Godot and its macOS export template
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
           url="https://github.com/godotengine/godot/releases/download/$GODOT_RELEASE"
           for f in "Godot_v${GODOT_RELEASE}_macos.universal.zip" "Godot_v${GODOT_RELEASE}_export_templates.tpz"; do
             curl -fsSL --retry 3 -O "$url/$f"
           done
           curl -fsSL --retry 3 "$url/SHA512-SUMS.txt" | grep -E '_(macos\.universal\.zip|export_templates\.tpz)$' | grep -v mono > sums.txt
+          test "$(wc -l < sums.txt)" -eq 2
           shasum -a 512 -c sums.txt
           unzip -q "Godot_v${GODOT_RELEASE}_macos.universal.zip"
           templates="$HOME/Library/Application Support/Godot/export_templates/${GODOT_RELEASE/-/.}"
@@ -65,13 +72,19 @@ jobs:
           echo "MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
 
       - name: Build the .dmg
+        shell: bash
         env:
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
           MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
           MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
-        run: python3 tools/build_release.py --macos
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            python3 tools/build_release.py --macos "${{ github.ref_name }}"
+          else
+            python3 tools/build_release.py --macos
+          fi
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v4
         with:
           name: TokenEater-macos
           path: |
