@@ -1056,10 +1056,11 @@ func _on_count(_n: int, total: int) -> void:
 func _show_count(remaining: int) -> void:
 	if _session_live or _alt != null:
 		return   # 實驗：底欄改顯示 session %，計數先藏起來（總數照記，關掉實驗就回來）。跟別家：_show_tokens 管
-	if cfg.pet_only:   # Pet-Only Mode: the bar fills with the coins eaten this round; a full round starts at 0 again (she deflates)
-		var coins := posmod(_count_total - remaining, maxi(cfg.deflate_counts, 1))
+	if cfg.pet_only:   # Pet-Only Mode: the bar fills with the coins eaten this round (100 clicks = 100% deflate)
+		var per := maxi(TokenEngine.PET_DEFLATE_COUNTS, 1)
+		var coins := posmod(_count_total - remaining, per)
 		_usage_bar.custom_text = UsageBar.format_tokens_short(coins * cfg.tokens_per_count)
-		_usage_bar.set_pct(100.0 * coins / maxi(cfg.deflate_counts, 1))
+		_usage_bar.set_pct(100.0 * coins / per)
 		return
 	_usage_bar.set_text(str(maxi(_count_total - remaining, 0)))
 

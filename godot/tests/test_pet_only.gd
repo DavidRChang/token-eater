@@ -217,15 +217,15 @@ func _test_first_launch() -> Node:
 func _test_growth(main: Node) -> void:
 	print("[4] growing by clicks")
 	var engine: TokenEngine = main.engine
-	var per: int = main.cfg.deflate_counts
+	var per: int = TokenEngine.PET_DEFLATE_COUNTS
 	var levels := {}
 	var popped := []
 	engine.fatness.connect(func(level: int, _p: float) -> void: levels[level] = engine.current_count())
 	engine.deflate.connect(func(_n: int) -> void: popped.append(engine.current_count()))
-	engine._quiet = true   # not a line in the log for each of the 1000 coins
+	engine._quiet = true   # not a line in the log for each of the 100 coins
 	while engine.current_count() < per - 1 and popped.is_empty():
 		engine.feed_coin()
-	_check(levels.keys() == [2, 3, 4], "Lv2, Lv3 and Lv4 on the way (at %s coins)" % [levels.values()])
+	_check(levels == {2: 25, 3: 50, 4: 75}, "Lv2, Lv3 and Lv4 at 25 / 50 / 75 clicks (got %s)" % [levels])
 	_check(popped.is_empty() and engine.fatness_level(engine.state.cycle_tokens)[0] == 4, "%d coins: Lv4, not full yet" % (per - 1))
 	engine.feed_coin()
 	_check(popped.size() == 1 and engine.current_count() == 0 and engine.fatness_level(engine.state.cycle_tokens)[0] == 1, "coin %d: 100%%, she deflates to Lv1" % per)
@@ -244,7 +244,7 @@ func _test_growth(main: Node) -> void:
 func _test_back_to_agents(main: Node) -> void:
 	print("[5] the next launch, back to an agent")
 	main.engine._quiet = true
-	while main.engine.current_count() < 300:
+	while main.engine.current_count() < 30:
 		main.engine.feed_coin()
 	main.engine.stop()
 	main.free()
@@ -252,12 +252,12 @@ func _test_back_to_agents(main: Node) -> void:
 	main = await _new_main()
 	var engine: TokenEngine = main.engine
 	_check(main.cfg.pet_only and engine.watcher == null and engine.claude == null and main._picker == null, "started in Pet-Only Mode, the picker does not come back")
-	_check(engine.current_count() == 300 and main._session_wait == null and main.hen.visible, "her coins are kept, she is awake")
+	_check(engine.current_count() == 30 and main.hen.level == 2 and main._session_wait == null and main.hen.visible, "her coins and Lv2 size are kept, she is awake")
 	main._on_hen_toggled("agent:claude", true)
 	await process_frame
 	_check(not main.cfg.pet_only and not engine.pet_only and main.cfg.agents.get("claude") == true, "ticking Claude Code in Settings leaves Pet-Only Mode")
-	_check(engine.watcher != null and engine.claude != null and engine.current_count() == 300, "Claude Code's logs and status are read again, the count carries on")
-	_check(main.hen.level == 2, "she keeps her size (Lv%d)" % main.hen.level)
+	_check(engine.watcher != null and engine.claude != null and engine.current_count() == 30, "Claude Code's logs and status are read again, the count carries on")
+	_check(main.hen.level == engine.fatness_level(engine.state.cycle_tokens)[0], "her size matches Claude's scale (Lv%d)" % main.hen.level)
 	_check(main.hen.claude_state() == "waiting", "a Claude session that is waiting for you shows at once (%s)" % main.hen.claude_state())
 	_check(main._session != null and main._wake_kind != "", "Claude's usage is asked for again")
 	_check(not PyCompat.read_json(AppConfig._data_arg.path_join("window.json")).get("pet_only", false), "saved")
@@ -265,7 +265,7 @@ func _test_back_to_agents(main: Node) -> void:
 	engine.feed_coin()
 	main._end_session_wait()
 	_click(main)
-	_check(engine.current_count() == 300, "a click pets her again, it does not feed her")
+	_check(engine.current_count() == 30, "a click pets her again, it does not feed her")
 
 	main.cfg.agents["claude"] = false
 	main._set_pet_only(true)

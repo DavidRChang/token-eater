@@ -37,6 +37,8 @@ signal otel_error(msg: String)                   # Strict Privacy Mode: the loca
 const SCHEMA := EventTailer.SCHEMA   # §10 契約版本只在讀端定義一次
 const DailyBurn := preload("res://scripts/DailyBurn.gd")   # 今天吃掉多少 token（分享胖胖卡，2026-12-04）
 const PET_BOOK := "pet"               # DailyBurn book of the coins fed by hand in Pet-Only Mode (never mixed with an agent's tokens)
+const PET_DEFLATE_COUNTS := 100       # Pet-Only Mode: 100 clicks = 100% deflate
+const PET_FATNESS_RATIOS := [0.0, 0.25, 0.50, 0.75]   # Pet-Only Mode: Lv2 at 25, Lv3 at 50, Lv4 at 75, deflate at 100
 const DROP_RETRY_SEC := 60.0          # Steam 說還沒到／沒連上：隔多久再問
 const DROP_RETRY_SLOW_SEC := 300.0    # 連續 DROP_RETRY_SLOW_AFTER 次沒拿到就放慢（Steam 有頻率限制）
 const DROP_RETRY_SLOW_AFTER := 10
@@ -587,11 +589,28 @@ func _usage_totals(usage: Dictionary) -> Array:
 	return [w10, raw]
 
 
+func _cycle_x() -> int:
+	return PET_DEFLATE_COUNTS * cfg.per_count if pet_only else cfg.X
+
+
+func _cycle_boundaries() -> Array:
+	if not pet_only:
+		return cfg.boundaries10
+	var x := _cycle_x()
+	var out: Array = []
+	for r in PET_FATNESS_RATIOS:
+		if float(r) > 0.0:
+			out.append(int(round(float(r) * float(x))))
+	out.append(x)
+	return out
+
+
 func fatness_level(cycle10: int) -> Array:
-	var ratio := float(cycle10) / float(cfg.X)
+	var ratio := float(cycle10) / float(_cycle_x())
 	var idx := 0
 	for i in cfg.fatness_levels.size():
-		if ratio >= float(cfg.fatness_levels[i]["min_ratio"]):
+		var min_r: float = float(PET_FATNESS_RATIOS[i]) if (pet_only and i < PET_FATNESS_RATIOS.size()) else float(cfg.fatness_levels[i]["min_ratio"])
+		if ratio >= min_r:
 			idx = i
 	return [idx + 1, String(cfg.fatness_levels[idx]["name"])]
 
@@ -603,7 +622,7 @@ func current_count() -> int:
 
 ## 消風週期進度（0 ~ 1），給訊號與狀態列用。
 func progress() -> float:
-	return float(state.cycle_tokens) / float(cfg.X)
+	return float(state.cycle_tokens) / float(_cycle_x())
 
 
 func timer_progress() -> float:
@@ -699,9 +718,11 @@ func _process_records(records: Array) -> bool:
 func _ingest(amount10: int, sessions: int, ts: float, ts_us: int) -> void:
 	var prev_lvl: int = fatness_level(state.cycle_tokens)[0]
 	var remaining := amount10
+	var x := _cycle_x()
+	var bounds := _cycle_boundaries()
 	while remaining > 0:
 		var nxt := -1
-		for b in cfg.boundaries10:
+		for b in bounds:
 			if b > state.cycle_tokens:
 				nxt = b
 				break
@@ -721,8 +742,8 @@ func _ingest(amount10: int, sessions: int, ts: float, ts_us: int) -> void:
 			count.emit(n, current_count())
 
 		# --- 消風（滿 X，超額結轉） ---
-		while state.cycle_tokens >= cfg.X:
-			state.cycle_tokens -= cfg.X
+		while state.cycle_tokens >= x:
+			state.cycle_tokens -= x
 			state.deflate_total += 1
 			if not _quiet:
 				print("[deflate] 消風！第 %d 次（結轉 %d 格）" % [state.deflate_total, current_count()])
